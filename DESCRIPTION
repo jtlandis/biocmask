@@ -1,6 +1,6 @@
 Package: biocmask
 Title: Data masks utilities for S4 objects using S7 functions inspired by vctrs and rlang.
-Version: 0.99.21
+Version: 0.99.22
 Authors@R: c(
     person("Justin", "Landis", email = "jtlandis314@gmail.com", role = c("aut", "cre"),
     comment = c(ORCID = "0000-0001-5501-4934")),
@@ -13,14 +13,15 @@ Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
 VignetteBuilder: knitr
 Imports:
-    rlang,
-    tidyselect,
-    vctrs,
     cli,
+    IRanges,
+    methods,
+    rlang,
     S4Vectors,
     S7,
+    tidyselect,
     utils,
-    methods
+    vctrs
 Depends:
     R (>= 4.4.0)
 Suggests:
@@ -29,7 +30,6 @@ Suggests:
     rmarkdown,
     testthat,
     airway,
-    IRanges,
     GenomicRanges,
     here
 URL: https://github.com/jtlandis/biocmask, https://jtlandis.github.io/biocmask
