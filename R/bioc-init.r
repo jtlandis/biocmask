@@ -177,7 +177,6 @@ S7::method(
 }
 
 
-
 S7::method(
   bioc_init,
   S7::class_factor
@@ -219,8 +218,10 @@ S7::method(
     df[[name]] <- bioc_init(x[[name]], size = size)
   }
   .rownames <- attr(x, "row.names")
-  attr(df, "row.names") <- if (is.null(.rownames) ||
-    length(.rownames) != size) {
+  attr(df, "row.names") <- if (
+    is.null(.rownames) ||
+      length(.rownames) != size
+  ) {
     .set_row_names(size)
   } else {
     .rownames
@@ -235,7 +236,8 @@ bioc_init_mcols <- function(to, from, size) {
 }
 
 bioc_init_DF <- function(x, size = 0L, ...) {
-  df <- vector("list", ncol(x))
+  n <- ncol(x)
+  df <- vector("list", n)
   names(df) <- names(x)
   for (name in names(df)) {
     df[[name]] <- bioc_init(x[[name]], size = size)
@@ -244,11 +246,15 @@ bioc_init_DF <- function(x, size = 0L, ...) {
   .rownames <- if (length(.rownames) != size) {
     NULL
   }
-  new_DF(
+  out <- new_DF(
     .data = df,
     rownames = .rownames,
     nrows = size
   )
+  if (!is.null(mcols <- S4Vectors::mcols(x))) {
+    S4Vectors::mcols(out) <- bioc_init_DF(mcols, size = n)
+  }
+  out
 }
 
 S7::method(

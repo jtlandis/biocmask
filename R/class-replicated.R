@@ -67,11 +67,19 @@ S7::method(bioc_rep, getClass("ReplicatedEach")) <- function(x, times, ...) {
   new_Replicated(x, times = times)
 }
 
-S7::method(bioc_rep_each, getClass("ReplicatedTimes")) <- function(x, times, ...) {
+S7::method(bioc_rep_each, getClass("ReplicatedTimes")) <- function(
+  x,
+  times,
+  ...
+) {
   new_Replicated(x, times = times, each = TRUE)
 }
 
-S7::method(bioc_rep_each, getClass("ReplicatedEach")) <- function(x, times, ...) {
+S7::method(bioc_rep_each, getClass("ReplicatedEach")) <- function(
+  x,
+  times,
+  ...
+) {
   new_Replicated(x@data, times = x@times * times, each = TRUE)
 }
 
@@ -92,7 +100,8 @@ setMethod("as.vector", "ReplicatedEach", function(x, mode = "any") {
 
 
 setMethod(
-  S4Vectors::showAsCell, "Replicated",
+  S4Vectors::showAsCell,
+  "Replicated",
   function(object) S4Vectors::showAsCell(as.vector(object))
 )
 
@@ -135,7 +144,9 @@ setMethod(
   def = function(x, recursive = FALSE, value) {
     data <- unreplicate(x, recursive = recursive)
     if (length(data) != length(value)) {
-      rlang::abort("Replacement value must have the same length as the unreplicated object.")
+      rlang::abort(
+        "Replacement value must have the same length as the unreplicated object."
+      )
     }
     if (recursive && methods::is(x@data, "Replicated")) {
       unreplicate(x@data, recursive = recursive) <- value
