@@ -1,3 +1,11 @@
+unreachable <- function(...) {
+  rlang::abort(
+    message = paste(...),
+    class = "unreachable_error"
+  )
+}
+
+
 #' @title expand across quosure
 #' @description This function will transform a quosure
 #' that uses the `across()` function and split it into a list
@@ -18,7 +26,7 @@ expand_across <- function(
   if (!quo_is_call(quo, "across", ns = c("", "dplyr"))) {
     return(list(quo))
   }
-  # browser()
+
   env <- quo_get_env(quo)
   expr <- match.call(
     definition = dplyr::across,
@@ -26,6 +34,7 @@ expand_across <- function(
     expand.dots = FALSE,
     envir = env
   )
+  trans <- attr(quo, "biocmask:::trans")
   if (".cols" %in% names(expr)) {
     cols <- expr$.cols
   } else {
@@ -65,7 +74,7 @@ expand_across <- function(
   seq_vars <- seq_len(n_vars)
   seq_fns <- seq_len(n_fns)
   expressions <- vector(mode = "list", n_vars * n_fns)
-  columns <- character(n_vars * n_fns)
+  # columns <- character(n_vars * n_fns)
   k <- 1L
   for (i in seq_vars) {
     var <- vars[[i]]
@@ -74,30 +83,25 @@ expand_across <- function(
       fn <- fns[[j]]
       fn_call <- as_across_expr(fn, var)
       name <- names[[k]]
-      expressions[[k]] <- biocmask_quo(
+      expressions[[k]] <- raw_biocmask_quosure(
         fn_call,
         ctx = ctx,
-        env = env,
+        envir = env,
         name = name,
         is_named = TRUE,
-        column = var
+        column = var,
+        trans = trans
       )
       k <- k + 1L
     }
   }
   if (setup$ctx_swap) {
-    ctx_swap <- switch(
-      setup$ctx_swap,
-      assays = expr(assay_ctx),
-      rows = expr(row_ctx),
-      cols = expr(col_ctx)
-    )
     for (k in seq_along(expressions)) {
       quo <- expressions[[k]]
       expr_ <- quo_get_expr(quo)
       expressions[[k]] <- quo_set_expr(
         quo,
-        expr((!!expr_) |> (!!ctx_swap)())
+        expr(ctx(!!expr_, .ctx = !!(setup$ctx)))
       )
     }
   }
@@ -126,25 +130,30 @@ biocmask_across_setup <- function(
   ctx,
   manager,
   .caller_env,
-  error_call
+  error_call = caller_env(),
+  across_fn = "across"
 ) {
   cols <- enquo(cols)
   if (is.null(fns) && quo_is_call(cols, "~")) {
     bullets <- c(
       "Must supply a column selection.",
-      i = glue::glue(
-        "You most likely meant: `{across_if_fn}(everything(), {as_label(cols)})`."
+      i = sprintf(
+        "You most likely meant: `%s(everything(), %s)`.",
+        across_fn,
+        rlang::as_label(cols)
       ),
       i = "The first argument `.cols` selects a set of columns.",
       i = "The second argument `.fns` operates on each selected columns."
     )
-    abort(bullets, call = error_call)
+    rlang::abort(bullets, call = error_call)
   }
   ## check if cols is contextual
   ## suppose we are in rows_ctx, but want
   ## to do something across the assays...
   ctx_swap <- FALSE
-  if (quo_is_call(cols, names(manager$masks), n = 0)) {
+  avail_ctxs <- peek_avail_mctx() %||%
+    rlang::abort("across called outside of masking context")
+  if (quo_is_call(cols, avail_ctxs, n = 0)) {
     ctx_swap <- TRUE
     ctx <- as_label(quo_get_expr(cols)[[1]])
     cols <- quo_set_expr(cols, expr(everything()))
@@ -154,16 +163,22 @@ biocmask_across_setup <- function(
     identical(quo_get_expr(cols), quote(everything())) &&
       ctx %in% c("rows", "cols")
   ) {
+    unreachable(
+      c(
+        "biocmask should be agnostic api.",
+        i = "This brnach is plyxp code that has static checks for assays/rows/cols ctx"
+      )
+    )
     # if identitcal AND we are in rows/cols context
     # explicitly change expr to remove either
     # .features/.samples.
     # These should only be changed
-    rm <- switch(ctx, rows = expr(.features), cols = expr(.samples))
-    cols <- quo_set_expr(cols, expr(-(!!rm)))
+    rm <- switch(ctx, rows = expr(-.features), cols = expr(-.samples))
+    cols <- quo_set_expr(cols, rm)
   }
 
   data <- manager$masks[[ctx]]$ptype
-  vars <- eval_select(cols, data = data, error_call = error_call)
+  vars <- tidyselect::eval_select(cols, data = data, error_call = error_call)
   names_vars <- names(vars)
   vars <- names(data)[vars]
   # if (is.null(fns)) {
@@ -176,8 +191,14 @@ biocmask_across_setup <- function(
   } else {
     names <- names %||% "{.col}_{.fn}"
   }
-  if (!is.list(fns)) {
-    abort("Expected a list.", .internal = TRUE)
+  if (!is.list(fns) || length(fns) == 0L) {
+    rlang::abort(
+      c(
+        "Unxpected argument for `.fns`. across() expects one of:",
+        i = "a function or lambda function",
+        i = "a non-zero length list of functions or lambda functions"
+      )
+    )
   }
   if (is.null(names(fns))) {
     names_fns <- seq_along(fns)
@@ -199,7 +220,13 @@ biocmask_across_setup <- function(
     repair = "check_unique",
     call = error_call
   )
-  list(vars = vars, fns = fns, names = names, ctx = ctx, ctx_swap = ctx_swap)
+  list(
+    vars = vars,
+    fns = fns,
+    names = names,
+    ctx = ctx,
+    ctx_swap = ctx_swap
+  )
 }
 
 #' @title dplyr across internals
@@ -214,7 +241,9 @@ expr_substitute <- function(expr, old, new) {
   switch(
     typeof(expr),
     language = node_walk_replace(node_cdr(expr), old, new),
-    symbol = if (identical(expr, old)) return(new)
+    symbol = if (identical(expr, old)) {
+      return(new)
+    }
   )
   expr
 }
@@ -228,8 +257,9 @@ node_walk_replace <- function(node, old, new) {
         if (
           !is_call(node_car(node), c("~", "function")) ||
             is_call(node_car(node), "~", n = 2)
-        )
+        ) {
           node_walk_replace(node_cdar(node), old, new)
+        }
       },
       symbol = if (identical(node_car(node), old)) node_poke_car(node, new)
     )
@@ -257,12 +287,10 @@ is_inlinable_lambda <- function(x) {
 validate_fns <- function(quo, mask, error_call = caller_env()) {
   sentinel_env <- empty_env()
   this <- current_env()
-  out <- eval_tidy(
-    quo({
-      this$sentinel_env <- current_env()
-      !!quo
-    })
-  )
+  out <- eval_tidy(quo({
+    this$sentinel_env <- current_env()
+    !!quo
+  }))
   validate <- function(x) {
     if (is_formula(x) || is_function(x)) {
       if (identical(get_env(x), sentinel_env)) {
@@ -271,14 +299,18 @@ validate_fns <- function(quo, mask, error_call = caller_env()) {
         }
         if (is_inlinable_formula(x)) {
           x <- expr_substitute(x, quote(.), quote(.x))
-          fn <- new_function(pairlist2(.x = ), f_rhs(x), empty_env())
+          fn <- new_function(
+            pairlist2(.x = ),
+            f_rhs(x),
+            empty_env()
+          )
           return(fn)
         }
         x <- set_env(x, mask)
       }
       as_function(x, arg = ".fns", call = error_call)
     } else {
-      abort(
+      rlang::abort(
         "`.fns` must be a function, a formula, or a list of functions/formulas.",
         call = error_call
       )
