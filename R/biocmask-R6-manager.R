@@ -1,9 +1,11 @@
 abort_invalid_quo <- function() {
-  abort(
+  rlang::abort(
     "`biocmask_manager$eval()` requires quosure from `biocmask_quosures()`",
     class = "biocmask_invalid_quo"
   )
 }
+
+# [`new_biocmask_manager()`][biocmask::new_biocmask_manager]
 
 #' @title `biocmask` Data Mask Manager
 #' @name BiocmaskManager
@@ -17,7 +19,7 @@ abort_invalid_quo <- function() {
 #' shared environment, or may have cyclical relationships.
 #' @return An R6 object inheriting `biocmask_manager`
 #'
-#' @export
+#' @noRd
 biocmask_manager <- R6::R6Class(
   "biocmask_manager",
   public = list(
@@ -25,14 +27,18 @@ biocmask_manager <- R6::R6Class(
     #' @param .masks list of named biocmask objects
     #' @param .ctx_env shared context environment
     #' @param .extended_env other extended environments
-    initialize = function(.data, .masks,
-                          .ctx_env = list(), .extended_env = NULL) {
+    initialize = function(
+      .data,
+      .masks,
+      .ctx_env = NULL,
+      .extended_env = NULL
+    ) {
       private$.data <- .data
       private$.masks <- .masks
-      private$.ctx_env <- .ctx_env
-      private$.ctx_env[["biocmask:::ctx"]] <- names(.masks)[1]
+      self$ctx <- names(.masks)[1L]
+      # private$.ctx_env <- .ctx_env
+      # private$.ctx_env[["biocmask:::ctx"]] <-
       private$.extended_env <- .extended_env
-      invisible(self)
     },
     #' @description
     #'   installs a link between two contexts via a
@@ -43,10 +49,13 @@ biocmask_manager <- R6::R6Class(
     #' @return self
     link_ctx = function(view_spec, pronoun_name = NULL) {
       pronoun_name <- pronoun_name %||% view_spec$ctx
+      masks <- self$masks
+      from_mask <- masks[[view_spec$from]]
+      from_envs <- from_mask$environments
+      # data <- from_mask$new_data_mask(from_envs@env_mask_bind)
+      # view <- eval_tidy(quote(link_view(self, view_spec)), data = data)
       view <- link_view(self, view_spec)
       # add pronouns
-      masks <- self$masks
-      from_envs <- masks[[view_spec$from]]$environments
       from_envs@env_foreign_data |>
         env_bind(
           ".{pronoun_name}" := as_data_pronoun(view$reshape_access),
@@ -55,7 +64,7 @@ biocmask_manager <- R6::R6Class(
       # make everything available now.
       ctx_mask <- masks[[view_spec$ctx]]
       lapply(ctx_mask$names, view$bind_new)
-      ctx_mask$on_bind(view$bind_new)
+      ctx_mask$on_bind(view$bind)
       extended_ctxs <- private$.extended_env
       ctxs <- extended_ctxs[[view_spec$ctx]]
       ctxs[[view_spec$from]] <- view
@@ -84,7 +93,8 @@ biocmask_manager <- R6::R6Class(
           quo = quo,
           env = env,
           n_groups = self$n_groups,
-          mask = mask
+          mask = mask,
+          private = private
         )
         name <- if (quo_data$is_named) {
           quo_data$name
@@ -125,54 +135,58 @@ biocmask_manager <- R6::R6Class(
     #' @field ctx get and set the current context
     ctx = function(ctx) {
       if (!missing(ctx)) {
-        private$.ctx_env[["biocmask:::ctx"]] <- match.arg(
+        new_ctx <- match.arg(
           ctx,
           names(private$.masks)
         )
+        mask <- private$.masks[[new_ctx]]
+        private$.ctx_env <- mask$environments@env_current_group_info
+        private$.ctx_env[["biocmask:::ctx"]] <- new_ctx
       }
       private$.ctx_env[["biocmask:::ctx"]]
     },
     #' @field ctx_mask get the current context biocmask
     ctx_mask = function(value) {
-      if (!missing(value)) stop("`$ctx_mask` is read only")
+      if (!missing(value)) {
+        stop("`$ctx_mask` is read only")
+      }
       private$.masks[[self$ctx]]
     },
     #' @field n_groups get the current context biocmask group size
     n_groups = function(value) {
-      if (!missing(value)) stop("`$n_groups` is read only")
-      # private$.ctx_env[["biocmask:::n_groups"]]
-      eval(
-        quote(`biocmask:::ctx:::n_groups`),
-        self$ctx_mask$environments@env_current_group_info
-      )
+      if (!missing(value)) {
+        stop("`$n_groups` is read only")
+      }
+      private$.ctx_env[["biocmask:::ctx:::n_groups"]]
     },
     #' @field group_id get and set the current context biocmask group id
     group_id = function(id) {
       if (!missing(id)) {
         private$.ctx_env[["biocmask:::ctx:::group_id"]] <- id
-        grp_info <- self$ctx_mask$environments@env_current_group_info
-        grp_info[["biocmask:::ctx:::group_id"]] <- id
       }
-      private$.ctx_env[["biocmask:::ctx:::group_id"]]
+      rlang::duplicate(private$.ctx_env[["biocmask:::ctx:::group_id"]])
     },
     #' @field masks get the private list of masks
     masks = function(value) {
-      if (!missing(value)) stop("`$masks` is read only")
+      if (!missing(value)) {
+        stop("`$masks` is read only")
+      }
       private$.masks
     },
-    #' @field extended list of contexts that extend the current mask.
+    #' @field extended shows what other contexts the current context is
+    #' extended by.
     extended = function(value) {
-      if (!missing(value)) stop("`$exteded` is read only")
+      if (!missing(value)) {
+        stop("`$extended` is read only")
+      }
       private$.extended_env[[private$.ctx_env[["biocmask:::ctx"]]]]
     },
-    #' @field views list of contexts that this mask can view.
+    #' @filed views shows what other contexts this current context can view.
     views = function(value) {
-      if (!missing(value)) stop("`$views` is read only")
-      lapply(
-        private$.extended_env,
-        .subset2,
-        private$.ctx_env[["biocmask:::ctx"]]
-      )
+      if (!missing(value)) {
+        stop("`$views` is read only")
+      }
+      lapply(private$.extended_env, `[[`, private$.ctx_env[["biocmask:::ctx"]])
     }
   ),
   private = list(
@@ -186,22 +200,47 @@ biocmask_manager <- R6::R6Class(
 # Created this scoped function so that on.exit could be called
 # in case of an error. Need to write test
 # mutate(se, counts = stop("check rlang::env_parents()"))
-biocmask_manager_eval <- function(quo, env, n_groups, mask) {
-  chop_out <- vector("list", n_groups)
+biocmask_manager_eval <- function(quo, env, n_groups, mask, private) {
+  #
   if (!is.null(quo_get_expr(quo))) {
     # weird bug with eval_tidy?
     # parent structure gets changed
-    # ----
-    # should we consider the parent to be transient? what happens
-    # if we evaluate in a different environment? I suppose we should
-    # make the true "top_env" the base environment for this example...
-    # on.exit(env_poke_parent(mask$top_env, mask$true_parent), add = TRUE)
-    group_env <- mask$environments@env_current_group_info
-    for (i in seq_len(n_groups)) {
-      group_env[["biocmask:::ctx:::group_id"]] <- i
-      result <- mask$eval(quo, env = env)
-      chop_out[[i]] <- result
+    # on.exit(env_poke_parent(top_env, baseenv()), add = TRUE)
+    # ctx_env <- private$.ctx_env
+    envs <- mask$environments
+    # new_data_mask <- mask$new_data_mask
+    trans <- attr(quo, "biocmask:::transform")
+    if (!is.null(trans)) {
+      exp <- quo_get_expr(quo)
+      quo <- quo_set_expr(
+        quo,
+        expr((!!exp) |> (!!trans)())
+      )
+      if (identical(emptyenv(), quo_get_env(quo))) {
+        quo <- quo_set_env(quo, env)
+      }
     }
+
+    # data <- new_data_mask(env_mask_bind)
+    # for (i in seq_len(n_groups)) {
+    #   ctx_env[["biocmask:::ctx:::group_id"]] <- i
+    #   result <- eval_tidy(quo, data = data, env = env)
+    #   if (!is.null(result)) {
+    #     chop_out[[i]] <- result
+    #   }
+    # }
+    top <- envs[[length(envs)]]
+    bottom <- envs@env_mask_bind
+    chop_out <- biocmask_eval_manager(
+      quo = quo,
+      env = env,
+      n_groups = n_groups,
+      priv = private,
+      top = top,
+      bottom = bottom
+    )
+  } else {
+    chop_out <- vector("list", n_groups)
   }
   chop_out
 }
