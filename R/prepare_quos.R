@@ -1,15 +1,21 @@
-ctx_quo <- function(expr, env, ctx) {
-  quo <- new_quosure(expr = expr, env = env)
-  attr(quo, "biocmask:::ctx") <- ctx
-  quo
-}
+### unused
+# ctx_quo <- function(expr, env, ctx) {
+#   quo <- new_quosure(expr = expr, env = env)
+#   attr(quo, "biocmask:::ctx") <- ctx
+#   quo
+# }
 
+# enforced named never branches to case where
+# no names are not provided because we always force
+# named quosures in `biocmask_quos()` through dots_list.
+# consider dropping
 enforce_named <- function(exprs) {
   to_update <- FALSE
-  nms <- names(exprs) %||% {
-    to_update <- TRUE
-    vapply(exprs, rlang::as_label, "")
-  }
+  nms <- names(exprs) %||%
+    {
+      to_update <- TRUE
+      vapply(exprs, rlang::as_label, "")
+    }
   char_len <- nzchar(nms)
   if (any(to_rename <- char_len == 0)) {
     nms[to_rename] <- vapply(exprs[to_rename], rlang::as_label, "")
@@ -44,13 +50,15 @@ as_trans_fn <- function(fn) {
 #' @param .ctx A character string of availablecontexts. The first
 #' element is considered to be the default context, whereas the
 #' rest are considered optional.
-#' @param .ctx_trans A list of functions to eventually apply to
+#' @param .trans A list of functions to eventually apply to
 #' the expressions depending on their context. The names of the list
 #' elements should match the contexts names provided by `.ctx`. These
 #' functions will be quoted and in-lined into the expressions and thus
 #' cannot rely on the environments the functions are constructed.
-#' These functions are quoted
-#' @return a quosure with attribute `biocmask:::ctx`.
+#' These functions are quoted.
+#' @param .exclude_empty Logical value. If TRUE, any empty expressions
+#' are removed from the resulting list.
+#' @return a quosure with attribute `biocmask::ctx`.
 #' @examples
 #'
 #' quos <- biocmask_quos(
@@ -64,24 +72,57 @@ as_trans_fn <- function(fn) {
 #' attr(quos[[2]], "biocmask:::ctx")
 #' attr(quos[[3]], "biocmask:::ctx")
 #'
-#' @export
+#' @noRd
 biocmask_quos <- function(
   ...,
   .named = TRUE,
   .ctx = NULL,
-  .trans = list()
+  .trans = list(),
+  .exclude_empty = TRUE
 ) {
-  # browser()
-  dots <- quos(...) |>
+  #
+  dots <- enquos(...) |>
     as.list()
-  if (is.null(.ctx)) rlang::abort("`.ctx` must be specified!")
-  if (!is.list(.trans)) rlang::abort("`.trans` must be a list!")
-  if (is.list(.ctx)) {
-    if (is.null(names(.ctx))) rlang::abort("list `.ctx` must be named!")
-    .ctx <- vctrs::list_unchop(.ctx, name_spec = "{outer}")
-  } else {
-    if (!is.character(.ctx)) rlang::abort("`.ctx` must be a character vector or a named list!")
-    names(.ctx) <- .ctx
+  construct_biocmask_quos(
+    dots,
+    .named = .named,
+    .ctx = .ctx,
+    .trans = .trans,
+    .exclude_empty = .exclude_empty
+  )
+}
+
+biocmask_enquos <- function(
+  ...,
+  .named = TRUE,
+  .ctx = NULL,
+  .trans = list(),
+  .exclude_empty = TRUE
+) {
+  # frame <- parent.frame()
+  # expr <- quote(enquos(...))
+  quosures <- enquos(...)
+  construct_biocmask_quos(
+    dots = as.list(quosures),
+    .named = .named,
+    .ctx = .ctx,
+    .trans = .trans,
+    .exclude_empty = .exclude_empty
+  )
+}
+
+construct_biocmask_quos <- function(
+  dots = list(),
+  .named = TRUE,
+  .ctx = NULL,
+  .trans = list(),
+  .exclude_empty = TRUE
+) {
+  if (is.null(.ctx)) {
+    rlang::abort("`.ctx` must be specified!")
+  }
+  if (!is.list(.trans)) {
+    rlang::abort("`.trans` must be a list!")
   }
   .trans <- lapply(.trans, as_trans_fn)
   .ctx_default <- .ctx[1] %||% rlang::abort("`.ctx` have at least 1 element!")
@@ -92,49 +133,71 @@ biocmask_quos <- function(
   is_nms <- nms != ""
   for (i in seq_along(dots)) {
     quo <- dots[[i]]
-    if (quo_is_missing(quo)) {
+    if (.exclude_empty && quo_is_missing(quo)) {
       # skip missing quosures
+      next
+    }
+    if (is_biocmask_quo(quo)) {
+      quo_ctx <- biocmask_quo_ctx(quo)
+      if (!quo_ctx %in% .ctx) {
+        rlang::abort(
+          c(
+            sprintf("biocmask_quo with '%s' context is not usable.", quo_ctx),
+            i = sprintf(
+              "available contexts are: %s",
+              paste(.ctx, collapse = ", ")
+            )
+          )
+        )
+      }
       next
     }
     .env <- quo_get_env(quo)
     .expr <- quo_get_expr(quo)
-    if (has_opt_ctx && is_call(.expr, .ctx_opt)) {
-      ctx <- names(.ctx_opt)[match(as_label(.expr[[1]]), .ctx_opt)]
-      if (length(ctx) != 1L) {
-        rlang::abort(
-          sprintf(
-            "expression `%s(...)` matched multiple contexts: %s",
-            as_label(.expr[[1]]),
-            paste(ctx, collapse = ", ")
-          )
-        )
-      }
+    is_missing <- is_missing(.expr)
+    if (has_opt_ctx && !is_missing && is_call(.expr, .ctx_opt)) {
+      ctx <- as_label(.expr[[1]])
       ctx_exprs <- as.list(.expr[-1])
       # recapture the inner arguments allowing for dynamic
       # dots and using `"{foo}" := bar` notation
       ctx_exprs <- rlang::inject(rlang::exprs(!!!ctx_exprs), env = .env)
       ctx_nms <- rlang::names2(ctx_exprs)
       ctx_is_named <- ctx_nms != ""
-      ctx_quos <- mapply(
-        FUN = biocmask_quo,
-        expr = ctx_exprs,
-        name = ctx_nms,
-        is_named = ctx_is_named,
-        MoreArgs = list(
-          env = .env, ctx = ctx,
-          trans = .trans[[ctx]]
-        ),
-        SIMPLIFY = FALSE
+      ctx_quos <- pmap(
+        list(ctx_exprs, name = ctx_nms, is_named = ctx_is_named),
+        raw_biocmask_quosure,
+        env = .env,
+        ctx = ctx,
+        trans = .trans[[ctx]]
       )
-      # remove empty arguments from calls
-      ctx_quos <- Filter(Negate(rlang::quo_is_missing), ctx_quos)
+      if (.exclude_empty) {
+        # remove empty arguments from calls
+        ctx_quos <- exclude_empty_quos(ctx_quos)
+      } else if (is_empty(ctx_quos)) {
+        # if we want to retain empty, and this context is empty...
+        if (length(ctx_nms) == 0) {
+          ctx_nms <- ""
+          ctx_is_named <- FALSE
+        }
+        ctx_quos <- list(
+          raw_biocmask_quosure(
+            expr = expr(),
+            envir = base::emptyenv(),
+            ctx = ctx,
+            trans = .trans[[ctx]],
+            name = ctx_nms,
+            is_named = ctx_is_named
+          )
+        )
+      }
+
       dots[[i]] <- splice(ctx_quos)
       next
     }
 
-    dots[[i]] <- biocmask_quo(
-      .expr,
-      env = .env,
+    dots[[i]] <- raw_biocmask_quosure(
+      if (is_missing) expr() else .expr,
+      envir = .env,
       ctx = .ctx_default,
       is_named = is_nms[i],
       name = nms[i],
@@ -142,7 +205,9 @@ biocmask_quos <- function(
     )
   }
   out <- do.call(dots_list, c(dots, list(.named = .named)))
-  out <- Filter(Negate(is.null), out)
+  if (.exclude_empty) {
+    out <- exclude_empty_quos(out)
+  }
   if (.named) {
     # in case the prior expansion
     # of rows(...) and cols(...) need
@@ -152,27 +217,107 @@ biocmask_quos <- function(
   out
 }
 
-biocmask_quo <- function(expr, env, ctx, trans, ...) {
-  quo <- new_quosure(expr = expr, env = env)
+is_empty_quo <- function(q) {
+  is.null(q) || rlang::quo_is_missing(q)
+}
+
+exclude_empty_quos <- function(quos) {
+  Filter(Negate(is_empty_quo), quos)
+}
+
+raw_biocmask_quosure <- function(expr, envir, ctx, trans = NULL, ...) {
+  new_biocmask_quosure(new_quosure(expr, envir), ctx = ctx, trans = trans, ...)
+}
+
+new_biocmask_quosure <- function(quo, ctx, trans = NULL, ...) {
   attr(quo, "biocmask:::ctx") <- ctx
   attr(quo, "biocmask:::transform") <- trans
   attr(quo, "biocmask:::data") <- list2(...)
   quo
 }
 
-# enforce_matrix <- function(quos, ctxs) {
-#   is_assay_ctx <- ctxs == "assays"
-#   quos[is_assay_ctx] <- lapply(
-#     quos[is_assay_ctx],
-#     function(quo) {
-#       if (is.null(quo_get_expr(quo)))
-#         return(quo)
-#       else
-#         quo_set_expr(quo,
-#                      expr(matrix(!!quo,
-#                                  nrow = `biocmask:::ctx:::nrow`,
-#                                  ncol = `biocmask:::ctx:::ncol`)))
-#       }
-#     )
-#   quos
-# }
+biocmask_quo <- function(quo, ctx, trans = NULL, ...) {
+  quosure <- enquo(quo)
+  new_biocmask_quosure(quosure, ctx = ctx, trans = trans, ...)
+}
+
+biocmask_enquo <- function(quo, ctx, trans = NULL, ...) {
+  frame <- parent.frame()
+  expr <- substitute(enquo(quo))
+  quosure <- eval(expr, frame)
+  new_biocmask_quosure(quosure, ctx = ctx, trans = trans, ...)
+}
+
+biocmask_quo_ctx <- function(quo) {
+  attr(quo, "biocmask:::ctx")
+}
+
+`biocmask_quo_ctx<-` <- function(quo, value) {
+  attr(quo, "biocmask:::ctx") <- value
+  quo
+}
+
+biocmask_quo_trans <- function(quo) {
+  attr(quo, "biocmask:::transform")
+}
+
+`biocmask_quo_trans<-` <- function(quo, value) {
+  attr(quo, "biocmask:::transform") <- value
+  quo
+}
+
+biocmask_quo_data <- function(quo) {
+  attr(quo, "biocmask:::data")
+}
+
+`biocmask_quo_data<-` <- function(quo, value) {
+  if (is.null(value)) {
+    attr(quo, "biocmask:::data") <- value
+  } else {
+    stopifnot(is.list(value))
+    attr(quo, "biocmask:::data")[names(value)] <- value
+  }
+  quo
+}
+
+
+quos_is_named <- function(quos) {
+  lapply(quos, attr, which = "biocmask:::data") |>
+    vapply(`[[`, "is_named", FUN.VALUE = logical(1))
+}
+
+quos_enforce_named <- function(quos, names) {
+  for (i in seq_along(quos)) {
+    data <- attr(quos[[i]], "biocmask:::data")
+    data$is_named <- TRUE
+    data$name <- names[i]
+    attr(quos[[i]], "biocmask:::data") <- data
+  }
+  quos
+}
+
+is_biocmask_quo <- function(quo) {
+  !is.null(attr(quo, "biocmask:::ctx"))
+}
+
+biocmask_requo <- function(quo, expr) {
+  new_quo <- enquo(expr)
+  biocmask_quo_ctx(new_quo) <- biocmask_quo_ctx(quo)
+  biocmask_quo_trans(new_quo) <- biocmask_quo_trans(quo)
+  biocmask_quo_data(new_quo) <- biocmask_quo_data(quo)
+  new_quo
+}
+
+accepts_cols <- function(...) {
+  biocmask_enquos(..., .ctx = c("foo", "cols"))
+}
+
+.ctx <- function(expr) {
+  expr <- enexpr(expr)
+  mask <- peek_ctx("biocmask:::manager")
+  mask$ctx_mask$eval(expr)
+}
+
+biocmask_quos_ctxs <- function(quos) {
+  vapply(quos, biocmask_quo_ctx, FUN.VALUE = "", USE.NAMES = FALSE)
+}
