@@ -117,7 +117,6 @@ add_bind <- function(
 ## due to challenges in passing BiocCheck, no longer documenting non-exported
 ## objects
 
-
 get_biocmask_ctxs <- function(bot, top) {
   env <- bot
   ctxs <- character()
@@ -140,16 +139,15 @@ get_biocmask_ctxs <- function(bot, top) {
 #'
 #' Environments:
 #'
-#' .bot_env --> curr_group_ctx --> foreign --> lazy --> chops --> active_mask
+#' .top_env -> ... -> .bot_env --> curr_group_ctx --> foreign --> lazy --> chops --> active_mask
 #'
-#' * .bot_env : environment provided at initialization. This may be shared
-#'                 with multiple other BiocDataMasks.
-#' * curr_group  : Currently not used.
+#' * .bot_env    : environment provided at initialization, parent of all internal masks.
+#' * curr_group  : contains bindings for this mask's group information.
 #' * foreign     : space to put foreign bindings, i.e. object unrelated to `.data`
 #'                 provided at initialization. This space is currently used to
 #'                 place the pronouns into related contexts.
 #' * lazy        : A strict lazy binding to the data within `.data`. This binding
-#'                 is made only at initialization.
+#'                 is made only at initialization. Debatable if this is even required.
 #' * chops       : lazy data but chopped into list by `.indices`. New bindings
 #'                 for this BiocDataMask context are expected to be in a
 #'                 "chopped" format and are assigned here.
@@ -179,31 +177,28 @@ biocmask <- R6::R6Class(
     #'
     #' @param .data a named list like object to create a mask
     #' @param .indices the indices that will be used to chop `.data`
-    #' @param .env_bot an environment that the resulting mask will be built from.
+    #' @param .env_bot an environment that the resulting mask will be built
+    #' from.
     #' @param .env_top an environment that `.env_bot` inherits from
     initialize = function(
       .data,
       .indices = NULL,
-      .env_bot,
+      .env_bot = new_bioc_top_env(),
       .env_top = .env_bot
     ) {
-      private$.shared_env <- .env_bot
+      private$.bot_env <- .env_bot
       private$.top_env <- .env_top
-      # private$.true_parent_env <- env_parent(.env_top)
       private$.data <- .data
       private$.indices <- .indices
-      private$.ctxs <- get_biocmask_ctxs(private$.bot_env, private$.top_env)
       private$init_current_group_info()
 
-      private$init_names()
-
-      private$init_env_size()
+      private$.names <- setNames(nm = names(.data))
+      private$.ptype <- lapply(.data, vec_slice, i = 0L)
+      private$.env_size <- length(private$.names) + 20L
 
       private$init_foreign_data()
 
       private$init_data_lazy()
-
-      private$init_ptype()
 
       private$init_data_chop()
 
@@ -234,7 +229,10 @@ biocmask <- R6::R6Class(
       if (needs_unbind) {
         for (i in seq_along(binding_funcs)) {
           func <- binding_funcs[[i]]
-          env_unbind(environment(func)$.env_bind, name)
+          if (!inherits(func, "view_bind")) {
+            unreachable("old plyxp functionality...")
+            env_unbind(attr(func, "biocmask:::binding_env"), name)
+          }
           func(name)
         }
       } else {
@@ -264,6 +262,8 @@ biocmask <- R6::R6Class(
         )
       }
     },
+    #' @description
+    #' finds all newly added values and returns an unchopped result
     #' @return named list of evaluated expression, unchopped
     results = function() {
       added <- private$.added
@@ -275,23 +275,25 @@ biocmask <- R6::R6Class(
     #' @param quo a quosure to evaluate
     #' @param env an environment to search after mask
     eval = function(quo, env = caller_env()) {
-      mask <- new_data_mask(private$env_mask_bind, top = private$.top_env)
-      trans <- attr(quo, "biocmask:::data")[["transform"]]
+      mask <- self$new_data_mask(private$env_mask_bind)
+      trans <- attr(quo, "biocmask:::transform")
       if (!is.null(trans)) {
         exp <- quo_get_expr(quo)
         quo <- quo_set_expr(
           quo,
           expr((!!exp) |> (!!trans)())
         )
+        if (identical(emptyenv(), quo_get_env(quo))) {
+          quo <- quo_set_env(quo, env)
+        }
       }
       eval_tidy(quo, data = mask, env = env)
+    },
+    new_data_mask = function(bottom) {
+      new_data_mask(bottom, top = private$.top_env)
     }
   ),
   active = list(
-    #' @field get_ind the slice indices for the mask
-    get_ind = function() {
-      as.list(private$.indices)
-    },
     #' @field environments the hierarchy of environments for this mask
     environments = function() {
       private$.environments
@@ -308,46 +310,61 @@ biocmask <- R6::R6Class(
     added = function() {
       private$.added
     },
-    #' @field top_env the top-level environment of the mask
-    top_env = function() {
-      private$.top_env
-    },
-    ctxs = function() {
-      private$.ctxs
+    #' @field reports if a binding was used in the mask
+    used = function() {
+      !rlang::env_binding_are_lazy(
+        private$env_data_lazy
+      )
     }
-    # true_parent = function() {
-    # private$.true_parent_env
-    # }
   ),
   private = list(
-    init_names = function() {
-      private$.names <- setNames(nm = names(private$.data))
-    },
-    init_ptype = function() {
-      private$.ptype <- lapply(
-        private$.names,
-        function(name, env) {
-          bioc_slice(env[[name]], i = 0)
-        },
-        env = private$env_data_lazy
-      )
-    },
-    init_env_size = function() {
-      private$.env_size <- length(private$.data) + 20L
-    },
     init_current_group_info = function() {
-      private$env_current_group_info <- new_environment(
+      l <- length(private$.data)
+      .indices <- private$.indices
+      .is_grouped <- !is.null(.indices)
+
+      env <- new_environment(
         list(
-          .indices = private$.indices,
-          `biocmask:::ctx:::n_groups` = if (is.null(private$.indices)) {
+          .indices = .indices,
+          .is_grouped = .is_grouped,
+          `biocmask:::ctx:::group_id` = 1L,
+          `biocmask:::ctx:::n_groups` = if (!.is_grouped) {
             1L
           } else {
-            length(private$.indices)
+            vec_size(.indices)
           },
-          `biocmask:::ctx:::group_id` = 1L
+          `biocmask:::group:::size` = if (.is_grouped) {
+            lengths(.indices)
+          } else if (l) {
+            vec_size(private$.data[[1]])
+          } else {
+            0L
+          }
         ),
         private$.bot_env
       )
+      rlang::env_bind_active(
+        env,
+        `biocmask:::ctx:::n` = rlang::new_function(
+          pairlist(),
+          quote(.subset2(
+            `biocmask:::group:::size`,
+            `biocmask:::ctx:::group_id`
+          )),
+          env
+        )
+      )
+      env$n <- new_function(
+        pairlist(),
+        quote(`biocmask:::ctx:::n`),
+        env
+      )
+      env$cur_group_id <- new_function(
+        pairlist(),
+        quote(rlang::duplicate(`biocmask:::ctx:::group_id`)),
+        env
+      )
+      private$env_current_group_info <- env
     },
     init_foreign_data = function() {
       private$env_foreign_data <- new.env(
@@ -415,17 +432,11 @@ biocmask <- R6::R6Class(
       private$.environments <- out
       invisible(NULL)
     },
-    forced = function(name, env = NULL) {
-      env <- env %||% private$env_data_chop
-      !rlang::env_binding_are_lazy(
-        env = env, nms = name
-      )
-    },
     handle_chops = function(indices) {
       private$.indices <- indices
       private$.ngroups <- if (is.null(indices)) 1L else length(indices)
       fun <- private$get_chop_fun()
-      test_output <- fun(test)
+      test_output <- fun(quote(test))
       stopifnot(is_expression(test_output))
       # environment(fun) <- private$env_data_lazy
       private$chop_data <- fun
@@ -435,13 +446,13 @@ biocmask <- R6::R6Class(
     get_chop_fun = function() {
       if (is.null(private$.indices)) {
         function(name) {
-          name <- enexpr(name)
+          # name <- enexpr(name)
           expr(list(!!name))
         }
       } else {
         function(name) {
-          name <- enexpr(name)
-          expr(bioc_chop(!!name, indices = as.list(.indices)))
+          # name <- enexpr(name)
+          expr(bioc_chop(!!name, indices = .indices))
         }
       }
     },
@@ -461,14 +472,15 @@ biocmask <- R6::R6Class(
         private$env_mask_bind,
         !!name := fun
       )
+
       needs_unbind <- name %in% private$.names
       private$.names[name] <- name
       private$.added[name] <- name
-      private$.ptype[[name]] <- bioc_slice(value[[1]], 0L)
+      private$.ptype[[name]] <- vec_slice(value[[1]], 0L)
       invisible(needs_unbind)
     },
+    .mask = NULL,
     .on_bind = list(),
-
     # data input
     .data = NULL,
     # list of indices
@@ -483,20 +495,11 @@ biocmask <- R6::R6Class(
     .ptype = NULL,
     # newly added names
     .added = character(),
-    # all available contexts
-    .ctxs = NULL,
-    push = function(name) {
-      needs_unbind <- name %in% private$.names
-      private$.names <- union(private$.names, name)
-      private$.added <- union(private$.added, name)
-      invisible(needs_unbind)
-    },
     # initial size of environments
     # number of elements of `.data` + 20L
     .env_size = NULL,
     .bot_env = NULL,
-    .top_env = NULL,
-    # .true_parent_env = NULL,
+    .top_env = NULL, # should at least inherit from `baseenv()`
     #' holds grouping information
     #' for this object
     env_current_group_info = NULL,
