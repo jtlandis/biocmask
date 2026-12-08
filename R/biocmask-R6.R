@@ -181,11 +181,13 @@ biocmask <- R6::R6Class(
     #' @param .indices the indices that will be used to chop `.data`
     #' @param .env_bot an environment that the resulting mask will be built from.
     #' @param .env_top an environment that `.env_bot` inherits from
-    initialize = function(.data,
-                          .indices = NULL,
-                          .env_bot = new_bioc_top_env(),
-                          .env_top = .env_bot) {
-      private$.bot_env <- .env_bot
+    initialize = function(
+      .data,
+      .indices = NULL,
+      .env_bot,
+      .env_top = .env_bot
+    ) {
+      private$.shared_env <- .env_bot
       private$.top_env <- .env_top
       # private$.true_parent_env <- env_parent(.env_top)
       private$.data <- .data

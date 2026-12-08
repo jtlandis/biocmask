@@ -67,17 +67,18 @@ link_view <- function(bm, .view) {
   view_envs <- masks[[.view$ctx]]$environments
   # envs of current mask
   from_envs <- masks[[.view$from]]$environments
+  view_top_env <- view_envs[[length(view_envs)]]
   ctx_chops <- view_envs@env_data_chop
   # env_view is branch from the viewable ctx_chops
   env_view <- env(ctx_chops)
   # env_from is a branch from where we are at the top level
   env_from <- env(from_envs@env_mask_bind)
   # setup map function
-  env_from$.map_fn <- new_function(
-    pairlist2(.x = ),
-    f_rhs(.view$mapper),
-    env = env_from
-  )
+  # env_from$.map_fn <- new_function(
+  #   pairlist2(.x = ),
+  #   f_rhs(.view$mapper),
+  #   env = env_from
+  # )
   # provide access to the view context group info
   env_bind(
     env_from,
@@ -90,6 +91,12 @@ link_view <- function(bm, .view) {
   env_bind_lazy(
     env_from,
     !!!lapply(.view$installs, new_quosure, env = env_from)
+  )
+
+  env_view$.map_fn <- new_function(
+    pairlist2(.x = ),
+    f_rhs(.view$mapper),
+    env = env_view
   )
 
   # if ...cache_map is ever triggered
@@ -105,7 +112,7 @@ link_view <- function(bm, .view) {
     .__cache_map__. = !!new_quosure(
       expr({
         .res <- lapply(
-          seq_len(`biocmask:::ctx:::n_groups`),
+          seq_len(.from[["biocmask:::ctx:::n_groups"]]),
           .map_fn
         )
         # ideally this releases the environment made from `from`  ctx
@@ -115,7 +122,7 @@ link_view <- function(bm, .view) {
         )
         .res
       }),
-      env_from
+      env_view
     ),
     .__uniq_indx__. = !!new_quosure(
       expr({
@@ -136,7 +143,14 @@ link_view <- function(bm, .view) {
       expr(unique(.__cache_map__.)),
       env_view
     ),
-    .__from_n_groups__. = !!new_quosure(expr(length(.indices)), env_from)
+    .__from_n_groups__. = !!new_quosure(expr(bioc_size(.indices)), env_from),
+    .__rev_map__. = !!new_quosure(
+      expr(vctrs::list_unchop(
+        base::as.list(base::seq_len(.__n_uniq__.)),
+        indices = .__cache_map__.
+      )),
+      env_view
+    )
   )
   if (length(.view$installs)) {
     env_bind_lazy(
@@ -199,10 +213,15 @@ link_view <- function(bm, .view) {
   reshape_lazy_bind <- add_bind(
     # reshape should be same length as `biocmask:::ctx:::n_group`
     .expr = substitute(
-      map2(
-        .x = (!!name_sym)[.__uniq_indx__.], seq_len(.__from_n_groups__.),
-        .f = \(.x, .i) .y
-      ),
+      {
+        # stopifnot(length(!!name_sym)!=.__from_n_groups__.)
+        base::mapply(
+          .f = \(.x, .i) .y,
+          .x = (!!name_sym)[.__uniq_indx__.],
+          .i = seq_len(.from[["biocmask:::ctx:::n_groups"]]),
+          SIMPLIFY = FALSE
+        )
+      },
       list(.y = rlang::f_rhs(.view$reshape))
     ),
     # we don't use the asis_access_view because that
@@ -235,8 +254,12 @@ link_view <- function(bm, .view) {
         asis = asis_lazy_bind,
         reshape = reshape_lazy_bind
       ),
-      top_env = env_view,
-      bot_env = reshape_view,
+      top_env = view_top_env,
+      .lazy_views = list(
+        chop = chops_view,
+        asis = asis_view,
+        reshape = reshape_view
+      ),
       asis_access = asis_access_view,
       reshape_access = reshape_access_view
     ),
@@ -254,10 +277,31 @@ link_view <- function(bm, .view) {
   out$rebind <- new_function(
     alist(name = ),
     expr({
+      # if they old bindings were never forced then we
+      # may unbinding first to ensure that the "on_bind"
+      # functions dont force lazy evaulation of previous structure
+      lapply(.lazy_views, rlang::env_unbind, nms = name)
       lapply(on_bind, \(fn, nm) fn(nm), nm = name)
       invisible(NULL)
     }),
     env = out
+  )
+  out$bind <- structure(
+    new_function(
+      alist(name = ),
+      expr({
+        query <- .subset2(.lazy_views, 1L)
+        # || rlang::env_binding_are_lazy(.subset2(.views, 1L), nms = name)
+        if (rlang::env_has(query, nms = name)) {
+          # if env has this binding, we can assume "on_new_bind" has already been placed.
+          rebind(name)
+        } else {
+          bind_new(name)
+        }
+      }),
+      env = out
+    ),
+    class = c("view_bind", "function")
   )
 
   class(out) <- "View"
@@ -286,7 +330,7 @@ print.View <- function(x) {
 #'             # should only expect a single chop in this context
 #'             # default is fine
 #'             asis = ~ .subset2(.x, 1L),
-#'             reshape = ~ bioc_rep(.x, times = .ncols[.i])
+#'             reshape = ~ vec_rep(.x, times = .ncols[.i])
 #'           ))
 #' V$bind_new("length")
 #'
