@@ -16,4 +16,5 @@
     "GenomicRanges",
     register_granges_init
   )
+  init_biocmask_internals()
 }
