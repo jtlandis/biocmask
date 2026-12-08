@@ -16,17 +16,13 @@ setAs(
   "IndexGrouping",
   "List",
   function(from, to) {
-    S4Class <- if (require("IRanges", quietly = TRUE)) {
-      "SimpleIntegerList"
-    } else {
-      "SimpleList"
-    }
-    new(
-      S4Class,
+    S4Vectors::new2(
+      "SimpleIntegerList",
       listData = from@indices,
       elementType = "integer",
       elementMetadata = S4Vectors::mcols(from),
-      metadata = S4Vectors::metadata(from)
+      metadata = S4Vectors::metadata(from),
+      check = FALSE
     )
   }
 )
@@ -52,10 +48,11 @@ as_index_grouping <- function(x) {
   x <- bioc_group_loc(x)
   mcols <- as(x[["key"]], "DataFrame")
   rownames(mcols) <- NULL
-  new(
+  S4Vectors::new2(
     "IndexGrouping",
     indices = x[["loc"]],
-    elementMetadata = mcols
+    elementMetadata = mcols,
+    check = FALSE
   )
 }
 
