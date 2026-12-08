@@ -12,7 +12,6 @@ class_vec <- S7::new_union(S7::class_atomic, S7::class_list, S7::class_factor)
 # using S7::class_vector would include S7::class_expression, which we don't
 # want to define methods for.
 
-
 #' @rdname vectors
 #' @export
 class_vctrs_vec <- S7::new_S3_class("vctrs_vctr")
@@ -31,4 +30,8 @@ class_df <- S7::class_data.frame
 
 #' @rdname vectors
 #' @export
-class_Rle <- getClass("Rle", where = "S4Vectors")
+class_Rle <- methods::getClass("Rle", where = "S4Vectors")
+
+#' @rdname vectors
+#' @export
+class_CompressedList <- methods::getClass("CompressedList", where = "IRanges")
