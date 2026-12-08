@@ -44,7 +44,10 @@
 #'   baseenv()
 #' )
 #' binding_func <- add_bind(
-#'   .expr = quote(lapply(seq_len(.nrow), function(i, x) x[i], x = .iris[[!!name]])),
+#'   .expr = quote(lapply(seq_len(.nrow),
+#'     function(i, x) x[i],
+#'     x = .iris[[!!name]]
+#'   )),
 #'   .expr_env = env,
 #'   type = "lazy"
 #' )
@@ -58,37 +61,57 @@ add_bind <- function(
   type = c("standard", "lazy", "active")
 ) {
   # type <- match.arg(type, c("standard", "lazy", "active"))
-  fun <- switch(type,
-    standard = expr(env_bind),
-    lazy = expr(env_bind_lazy),
-    active = expr(env_bind_active)
-  )
   name_unquo <- quote(!!name)
   quosure_unquo <- quote(!!quosure)
-  if (type == "active") {
-    new_function(
+  # removed inlining of .env_expr and .env_bind due to https://github.com/r-lib/coro/issues/36
+  # Note, if the user's expression (.expr) inlines data, then this **can** cause a
+  # memory leak if the output function gets JIT compiled
+  fn <- switch(
+    type,
+    standard = new_function(
       args = alist(name = ),
       body = expr({
         name_sym <- as.name(name)
+        this <- base::sys.function()
+        expr_env <- attr(this, "biocmask:::expr_env")
+        quosure <- new_quosure(expr(!!.expr), env = expr_env)
+        binding_env <- attr(this, "biocmask:::binding_env")
+        result <- rlang::eval_tidy(quosure)
+        env_bind(binding_env, !!name_unquo := result)
+      })
+    ),
+    lazy = new_function(
+      args = alist(name = ),
+      body = expr({
+        name_sym <- as.name(name)
+        this <- base::sys.function()
+        expr_env <- attr(this, "biocmask:::expr_env")
+        quosure <- new_quosure(expr(!!.expr), env = expr_env)
+        binding_env <- attr(this, "biocmask:::binding_env")
+        env_bind_lazy(binding_env, !!name_unquo := !!quosure_unquo)
+      })
+    ),
+    active = new_function(
+      args = alist(name = ),
+      body = expr({
+        name_sym <- as.name(name)
+        this <- base::sys.function()
+        expr_env <- attr(this, "biocmask:::expr_env")
         actv_fun <- new_function(
           pairlist(),
           inject(quote(!!.expr)),
-          env = !!.env_expr
+          env = expr_env
         )
         # active_fun <- eval_tidy(quosure, data = as_data_mask(base::baseenv()))
-        (!!fun)(!!.env_bind, !!name_unquo := actv_fun)
+        binding_env <- attr(this, "biocmask:::binding_env")
+        env_bind_active(binding_env, !!name_unquo := actv_fun)
       })
-    )
-  } else {
-    new_function(
-      args = alist(name = ),
-      body = expr({
-        name_sym <- as.name(name)
-        quosure <- new_quosure(expr(!!.expr), env = !!.env_expr)
-        (!!fun)(!!.env_bind, !!name_unquo := !!quosure_unquo)
-      })
-    )
-  }
+    ),
+    stop(sprintf("unsupported `type` argument: %s", type))
+  )
+  attr(fn, "biocmask:::expr_env") <- .env_expr
+  attr(fn, "biocmask:::binding_env") <- .env_bind
+  fn
 }
 
 ## due to challenges in passing BiocCheck, no longer documenting non-exported
