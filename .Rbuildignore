@@ -2,13 +2,12 @@
 ^LICENSE\.md$
 ^data-raw$
 presentations
-src
 \.github
 README_files
 README.qmd
 README.pdf
 ^.*\.Rproj$
-^_devel$
+^__devel$
 ^pkgdown$
 vignettes/.*_files
 vignettes/.*html

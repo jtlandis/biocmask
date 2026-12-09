@@ -6,3 +6,4 @@ presentations/
 *.html
 *_files
 _*
+testthat-problems.rds
