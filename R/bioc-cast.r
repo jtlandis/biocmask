@@ -2,6 +2,7 @@
 #' @include bioc-ptype2.R
 #' @include bioc-init.r
 
+#' @export
 bioc_cast <- S7::new_generic(
   "bioc_cast",
   dispatch_args = c("from", "to"),
@@ -16,9 +17,7 @@ S7::method(
     from = S7::class_any,
     to = NULL
   )
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   NULL
 }
 
@@ -28,9 +27,7 @@ S7::method(
     from = NULL,
     to = S7::class_any
   )
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   bioc_ptype(to, ...)
 }
 
@@ -40,9 +37,7 @@ S7::method(
     from = S7::class_any,
     to = S7::class_any
   )
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   rlang::abort(
     sprintf(
       "cannot cast class <%s> into <%s>",
@@ -55,9 +50,7 @@ S7::method(
 S7::method(
   bioc_cast,
   signature = list(from = class_vec, to = class_vec)
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   vctrs::vec_cast(
     x = from,
     to = to,
@@ -71,9 +64,7 @@ S7::method(
 S7::method(
   bioc_cast,
   signature = list(from = class_vec, to = class_vctrs_vec)
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   vctrs::vec_cast(
     x = from,
     to = to,
@@ -88,9 +79,7 @@ S7::method(
 S7::method(
   bioc_cast,
   signature = list(from = class_vctrs_vec, to = class_vec)
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   vctrs::vec_cast(
     x = from,
     to = to,
@@ -104,9 +93,7 @@ S7::method(
 S7::method(
   bioc_cast,
   signature = list(from = class_vctrs_vec, to = class_vctrs_vec)
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   vctrs::vec_cast(
     x = from,
     to = to,
@@ -120,9 +107,7 @@ S7::method(
 S7::method(
   bioc_cast,
   signature = list(from = class_df, to = class_df)
-) <- function(from,
-              to,
-              ...) {
+) <- function(from, to, ...) {
   vctrs::vec_cast(
     x = from,
     to = to,
@@ -133,53 +118,69 @@ S7::method(
   )
 }
 
-bioc_cast_DF <- function(from,
-                         to,
-                         ...,
-                         size = bioc_size(from)) {
-  out <- bioc_ptype(to, x_arg = "y", call = caller_env()) |>
-    as.list()
-  xnames <- names(from)
-  ynames <- names(out)
-  force(size)
-  if (!all(xnames %in% ynames)) {
+# @param to a data.frame object
+# @param from a list, data.frame, or DFrame object
+pre_cast_df <- function(from, to, size = bioc_size(from)) {
+  n <- ncol(to)
+  from_nm <- colnames(from)
+  to_nm <- colnames(to)
+  if (!all(from_nm %in% to_nm)) {
     rlang::abort(
-      sprintf(
-        "cannot cast a <%s> with columns (%s) to a <%s> with columns (%s)",
-        paste(class(from), collapse = "/"),
-        paste(xnames, collapse = ", "),
-        paste(class(to), collapse = "/"),
-        paste(ynames, collapse = ", ")
+      c(
+        "cannot lossy cast:",
+        i = sprintf(
+          "A <%s> with columns (%s) to a <%s> with columns (%s)",
+          paste(class(from), collapse = "/"),
+          paste(from_nm, collapse = ", "),
+          paste(class(to), collapse = "/"),
+          paste(to_nm, collapse = ", ")
+        )
       )
     )
   }
-  for (name in xnames) {
-    out[[name]] <- bioc_cast(from[[name]], out[[name]])
+  out <- vector("list", n)
+  names(out) <- to_nm
+  for (name in from_nm) {
+    out[[name]] <- bioc_cast(from[[name]], to[[name]])
   }
-  ynames <- setdiff(ynames, xnames)
-  for (name in ynames) {
-    out[[name]] <- bioc_init(out[[name]], size = size)
+  to_nm <- setdiff(to_nm, from_nm)
+  for (name in to_nm) {
+    out[[name]] <- bioc_init(to[[name]], size = size)
   }
+  out
+}
+
+bioc_cast_DF <- function(from, to, ..., size = bioc_size(from)) {
+  if (is.null(to)) {
+    return(NULL)
+  }
+  out <- pre_cast_df(from, to, size = size)
   new_DF(out, nrows = size, rownames = rownames(from))
 }
 
 S7::method(
   bioc_cast,
   signature = list(from = class_DF, to = class_df)
-) <- bioc_cast_DF
+) <- function(from, to, ...) {
+  xsize <- from@nrows
+  out <- pre_cast_df(from, to, size = xsize)
+  attr(out, "row.names") <- c(NA_integer_, -xsize)
+  class(out) <- class(to)
+  out
+}
+
 
 S7::method(
   bioc_cast,
-  signature = list(from = class_df, to = class_DF)
-) <- bioc_cast_DF
-
-S7::method(
-  bioc_cast,
-  signature = list(from = class_DF, to = class_DF)
+  signature = list(from = class_df | class_DF, to = class_DF)
 ) <- bioc_cast_DF
 
 bioc_cast_mcols <- function(from, to) {
-  S4Vectors::mcols(from) <- bioc_cast_DF(S4Vectors::mcols(from), S4Vectors::mcols(to), size = bioc_size(from))
+  S4Vectors::mcols(from) <- bioc_cast_DF(
+    S4Vectors::mcols(from),
+    S4Vectors::mcols(to),
+    size = bioc_size(from)
+  )
   from
 }
 
