@@ -15,8 +15,4 @@ new_bioc_top_env(..., parent = empty_env())
 Creates a new environment that inherits from the specified parent
 environment. This environment is automatically installed with various
 \verb{bioc_*} functions that may be useful for the user.
-
-Ideally, this environment should be created once within a package's
-namespace, and then biocmasks should construct new environments with
-this top level as the parent environment.
 }

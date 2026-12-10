@@ -4,12 +4,14 @@
 \alias{bioc_init}
 \title{bioc_init}
 \usage{
-bioc_init(x, size = 0L, ...)
+bioc_init(x, size = 0L, na = TRUE, ...)
 }
 \arguments{
 \item{x}{the prototype object. typically unused}
 
 \item{size}{the size of the object to create}
+
+\item{na}{intialize with missing values (default TRUE)}
 
 \item{...}{unused}
 }

@@ -13,16 +13,15 @@ environments that the data is stored within.
 
 Environments:
 
-.bot_env --> curr_group_ctx --> foreign --> lazy --> chops --> active_mask
+.top_env -> ... -> .bot_env --> curr_group_ctx --> foreign --> lazy --> chops --> active_mask
 \itemize{
-\item .bot_env : environment provided at initialization. This may be shared
-with multiple other BiocDataMasks.
-\item curr_group  : Currently not used.
+\item .bot_env    : environment provided at initialization, parent of all internal masks.
+\item curr_group  : contains bindings for this mask's group information.
 \item foreign     : space to put foreign bindings, i.e. object unrelated to \code{.data}
 provided at initialization. This space is currently used to
 place the pronouns into related contexts.
 \item lazy        : A strict lazy binding to the data within \code{.data}. This binding
-is made only at initialization.
+is made only at initialization. Debatable if this is even required.
 \item chops       : lazy data but chopped into list by \code{.indices}. New bindings
 for this BiocDataMask context are expected to be in a
 "chopped" format and are assigned here.
@@ -43,164 +42,193 @@ mask$eval(quote(Sepal.Width))
 
 }
 \section{Active bindings}{
-\if{html}{\out{<div class="r6-active-bindings">}}
-\describe{
-\item{\code{get_ind}}{the slice indices for the mask}
+  \if{html}{\out{<div class="r6-active-bindings">}}
+  \describe{
+    \item{\code{environments}}{the hierarchy of environments for this mask}
 
-\item{\code{environments}}{the hierarchy of environments for this mask}
+    \item{\code{names}}{the associated names of data in mask}
 
-\item{\code{names}}{the associated names of data in mask}
+    \item{\code{ptype}}{get zero-length slices of underlying data}
 
-\item{\code{ptype}}{get zero-length slices of underlying data}
+    \item{\code{added}}{newly added names to the mask}
 
-\item{\code{added}}{newly added names to the mask}
-
-\item{\code{top_env}}{the top-level environment of the mask
+    \item{\code{used}}{reports if a binding was used in the mask
 holds grouping information
 for this object
 foreign bindings}
-}
-\if{html}{\out{</div>}}
+  }
+  \if{html}{\out{</div>}}
 }
 \section{Methods}{
 \subsection{Public methods}{
-\itemize{
-\item \href{#method-biocmask-new}{\code{biocmask$new()}}
-\item \href{#method-biocmask-on_bind}{\code{biocmask$on_bind()}}
-\item \href{#method-biocmask-bind}{\code{biocmask$bind()}}
-\item \href{#method-biocmask-get_chop}{\code{biocmask$get_chop()}}
-\item \href{#method-biocmask-unchop}{\code{biocmask$unchop()}}
-\item \href{#method-biocmask-results}{\code{biocmask$results()}}
-\item \href{#method-biocmask-eval}{\code{biocmask$eval()}}
-}
+  \itemize{
+    \item \href{#method-biocmask-initialize}{\code{biocmask$new()}}
+    \item \href{#method-biocmask-on_bind}{\code{biocmask$on_bind()}}
+    \item \href{#method-biocmask-bind}{\code{biocmask$bind()}}
+    \item \href{#method-biocmask-get_chop}{\code{biocmask$get_chop()}}
+    \item \href{#method-biocmask-unchop}{\code{biocmask$unchop()}}
+    \item \href{#method-biocmask-results}{\code{biocmask$results()}}
+    \item \href{#method-biocmask-eval}{\code{biocmask$eval()}}
+    \item \href{#method-biocmask-new_data_mask}{\code{biocmask$new_data_mask()}}
+  }
 }
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-biocmask-new"></a>}}
-\if{latex}{\out{\hypertarget{method-biocmask-new}{}}}
-\subsection{Method \code{new()}}{
-Create a biocmask from \code{.data}. \code{.data} is chopped by
+\if{html}{\out{<a id="method-biocmask-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-biocmask-initialize}{}}}
+\subsection{\code{biocmask$new()}}{
+  Create a biocmask from \code{.data}. \code{.data} is chopped by
 \code{.indices}, and environments are built from \code{.env}
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{biocmask$new(
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$new(
   .data,
   .indices = NULL,
   .env_bot = new_bioc_top_env(),
   .env_top = .env_bot
-)}\if{html}{\out{</div>}}
+)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{.data}}{a named list like object to create a mask}
+      \item{\code{.indices}}{the indices that will be used to chop \code{.data}}
+      \item{\code{.env_bot}}{an environment that the resulting mask will be built
+from.}
+      \item{\code{.env_top}}{an environment that \code{.env_bot} inherits from}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{.data}}{a named list like object to create a mask}
-
-\item{\code{.indices}}{the indices that will be used to chop \code{.data}}
-
-\item{\code{.env_bot}}{an environment that the resulting mask will be built from.}
-
-\item{\code{.env_top}}{an environment that \code{.env_bot} inherits from}
-}
-\if{html}{\out{</div>}}
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-biocmask-on_bind"></a>}}
 \if{latex}{\out{\hypertarget{method-biocmask-on_bind}{}}}
-\subsection{Method \code{on_bind()}}{
-appends a callback function that is executed after a value is bound
+\subsection{\code{biocmask$on_bind()}}{
+  appends a callback function that is executed after a value is bound
 to this mask. Mainly used to inform other masks of new values
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{biocmask$on_bind(.fun)}\if{html}{\out{</div>}}
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$on_bind(.fun)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{.fun}}{a function created from \code{add_bind()}}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{.fun}}{a function created from \code{add_bind()}}
-}
-\if{html}{\out{</div>}}
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-biocmask-bind"></a>}}
 \if{latex}{\out{\hypertarget{method-biocmask-bind}{}}}
-\subsection{Method \code{bind()}}{
-binds value to an name within the chops environment.
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{biocmask$bind(name, value)}\if{html}{\out{</div>}}
+\subsection{\code{biocmask$bind()}}{
+  binds value to an name within the chops environment.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$bind(name, value)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{a character scalar}
+      \item{\code{value}}{results from \verb{$eval} in the form of chops}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{name}}{a character scalar}
-
-\item{\code{value}}{results from \verb{$eval} in the form of chops}
-}
-\if{html}{\out{</div>}}
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-biocmask-get_chop"></a>}}
 \if{latex}{\out{\hypertarget{method-biocmask-get_chop}{}}}
-\subsection{Method \code{get_chop()}}{
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{biocmask$get_chop(name)}\if{html}{\out{</div>}}
+\subsection{\code{biocmask$get_chop()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$get_chop(name)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{name of binding to retrieve chopped}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{name}}{name of binding to retrieve chopped}
-}
-\if{html}{\out{</div>}}
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-biocmask-unchop"></a>}}
 \if{latex}{\out{\hypertarget{method-biocmask-unchop}{}}}
-\subsection{Method \code{unchop()}}{
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{biocmask$unchop(name)}\if{html}{\out{</div>}}
+\subsection{\code{biocmask$unchop()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$unchop(name)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{name}}{name of binding to retrieve and unchop}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{name}}{name of binding to retrieve and unchop}
-}
-\if{html}{\out{</div>}}
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-biocmask-results"></a>}}
 \if{latex}{\out{\hypertarget{method-biocmask-results}{}}}
-\subsection{Method \code{results()}}{
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{biocmask$results()}\if{html}{\out{</div>}}
+\subsection{\code{biocmask$results()}}{
+  finds all newly added values and returns an unchopped result
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$results()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    named list of evaluated expression, unchopped
+  }
 }
 
-\subsection{Returns}{
-named list of evaluated expression, unchopped
-}
-}
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-biocmask-eval"></a>}}
 \if{latex}{\out{\hypertarget{method-biocmask-eval}{}}}
-\subsection{Method \code{eval()}}{
-evaluates a quoted expression within a new datamask
-\subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{biocmask$eval(quo, env = caller_env())}\if{html}{\out{</div>}}
+\subsection{\code{biocmask$eval()}}{
+  evaluates a quoted expression within a new datamask
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$eval(quo, env = caller_env())}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{quo}}{a quosure to evaluate}
+      \item{\code{env}}{an environment to search after mask}
+    }
+    \if{html}{\out{</div>}}
+  }
 }
 
-\subsection{Arguments}{
-\if{html}{\out{<div class="arguments">}}
-\describe{
-\item{\code{quo}}{a quosure to evaluate}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-biocmask-new_data_mask"></a>}}
+\if{latex}{\out{\hypertarget{method-biocmask-new_data_mask}{}}}
+\subsection{\code{biocmask$new_data_mask()}}{
+  create a new rlang data mask
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$new_data_mask(bottom)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{bottom}}{some environment that is built from the biocmask heirarchy}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
 
-\item{\code{env}}{an environment to search after mask}
-}
-\if{html}{\out{</div>}}
-}
-}
 }

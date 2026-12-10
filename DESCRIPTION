@@ -10,7 +10,6 @@ Description: The package provides `rlang`-like data masks for the complex class 
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
 VignetteBuilder: knitr
 Imports:
     cli,
@@ -55,13 +54,17 @@ Collate:
     'biocmask-R6-manager.R'
     'biocmask-R6.R'
     'biocmask-package.R'
+    'biocmask-quos.R'
     'biocmask.R'
+    'c-wrappers.R'
+    'class-S4-CompressedVectorList.R'
     'class-grouping.R'
     'class-replicated.R'
     'data.R'
     'mask_env_top.R'
     'plyxp-support.R'
-    'prepare_quos.R'
+    'reexports-S4Vectors.R'
     'views.R'
     'zz-registar.r'
     'zzz-globals.R'
+Config/roxygen2/version: 8.1.2

@@ -3,14 +3,18 @@
 S3method("@",biocmask_envs)
 S3method("@<-",biocmask_envs)
 S3method(.AtNames,biocmask_envs)
+S3method(new_biocmask,default)
 S3method(new_biocmask_manager,SummarizedExperiment)
 S3method(print,View)
 S3method(print,view_spec)
+export("mcols<-")
+export("metadata<-")
 export(IndexGrouping)
 export(Replicated)
 export(as_DF)
 export(as_index_grouping)
 export(bioc_c)
+export(bioc_cast)
 export(bioc_chop)
 export(bioc_group_id)
 export(bioc_group_loc)
@@ -25,50 +29,65 @@ export(bioc_size)
 export(bioc_size_common)
 export(bioc_slice)
 export(bioc_unchop)
-export(bioc_unchop_ptype)
 export(biocmask)
+export(biocmask_enquo)
+export(biocmask_enquos)
 export(biocmask_manager)
 export(biocmask_manager_evaluate)
+export(biocmask_quo)
 export(biocmask_quos)
-export(chop_dims_outer)
-export(chop_dims_outer2)
-export(chop_mat)
+export(class_CompressedList)
 export(class_DF)
 export(class_Rle)
 export(class_df)
 export(class_s4_vec)
+export(class_vctrs_rcrd)
 export(class_vctrs_vec)
 export(class_vec)
-export(create_groups)
 export(expand_groups3)
 export(mat_index)
+export(mcols)
+export(metadata)
 export(new_DF)
-export(new_bioc_bot_env)
 export(new_bioc_top_env)
+export(new_biocmask)
 export(new_biocmask_manager)
 export(new_view_spec)
 export(unreplicate)
+exportClasses(Replicated)
+exportMethods(coerce)
 exportMethods(parallel_slot_names)
 import(rlang)
-importFrom(S4Vectors,parallel_slot_names)
-importFrom(S4Vectors,showAsCell)
+importFrom(S4Vectors,
+  "mcols<-",
+  "metadata<-",
+  DataFrame,
+  I,
+  mcols,
+  metadata,
+  parallel_slot_names,
+  showAsCell
+)
 importFrom(S7,S7_dispatch)
 importFrom(rlang,.env)
 importFrom(tidyselect,eval_select)
 importFrom(utils,.AtNames)
-importFrom(vctrs,field)
-importFrom(vctrs,list_unchop)
-importFrom(vctrs,new_list_of)
-importFrom(vctrs,new_rcrd)
-importFrom(vctrs,obj_is_list)
-importFrom(vctrs,vec_c)
-importFrom(vctrs,vec_check_size)
-importFrom(vctrs,vec_chop)
-importFrom(vctrs,vec_group_loc)
-importFrom(vctrs,vec_ptype)
-importFrom(vctrs,vec_ptype_abbr)
-importFrom(vctrs,vec_recycle_common)
-importFrom(vctrs,vec_rep)
-importFrom(vctrs,vec_rep_each)
-importFrom(vctrs,vec_restore)
-importFrom(vctrs,vec_size_common)
+importFrom(vctrs,
+  field,
+  list_unchop,
+  new_list_of,
+  new_rcrd,
+  obj_is_list,
+  vec_c,
+  vec_check_size,
+  vec_chop,
+  vec_group_loc,
+  vec_ptype,
+  vec_ptype_abbr,
+  vec_recycle_common,
+  vec_rep,
+  vec_rep_each,
+  vec_restore,
+  vec_size_common
+)
+useDynLib(biocmask, .registration=TRUE)

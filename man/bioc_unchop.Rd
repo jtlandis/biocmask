@@ -2,23 +2,24 @@
 % Please edit documentation in R/bioc-unchop.r
 \name{bioc_unchop}
 \alias{bioc_unchop}
-\alias{bioc_unchop_ptype}
-\title{unchop a list-like object into some prototype}
+\title{unchop a list of objects}
 \usage{
-bioc_unchop(x, ptype, ..., indices = NULL)
-
-bioc_unchop_ptype(ptype, x, ..., indices = NULL)
+bioc_unchop(x, ptype = NULL, ..., indices = NULL)
 }
 \arguments{
 \item{x}{a list}
 
-\item{ptype}{prototype to unchop into}
+\item{ptype}{the expected prototype of the output}
 
-\item{...}{unused}
+\item{...}{unused arguments}
 
-\item{indices}{optional list of integer vectors giving locations to splice
-elements x into the final vector.}
+\item{indices}{optional list of integer vectors whose size is equal to that
+of x. This maps the the final index of each element in the output.}
+}
+\value{
+an object of type \code{ptype} or the common ptype of elements of x.
 }
 \description{
-unchop a list-like object into some prototype
+A generic version of \code{\link[vctrs:list_unchop]{vctrs::list_unchop}} meant to
+support S4 Vectors.
 }
