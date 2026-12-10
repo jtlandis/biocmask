@@ -82,6 +82,32 @@ test_that("bioc_cast works on data.frame like objects", {
       row.names = sprintf("row_%i", 1:8)
     )
   )
+
+  expect_identical(
+    bioc_cast(as(iris["Species"], "DFrame"), iris),
+    df0(
+      list(
+        Sepal.Length = nas,
+        Sepal.Width = nas,
+        Petal.Length = nas,
+        Petal.Width = nas,
+        Species = iris$Species
+      ),
+      150L
+    )
+  )
+
+  expect_identical(
+    bioc_cast(iris["Species"], as(iris, "DFrame")),
+    DataFrame(
+      Sepal.Length = nas,
+      Sepal.Width = nas,
+      Petal.Length = nas,
+      Petal.Width = nas,
+      Species = iris$Species,
+      row.names = as.character(seq_len(150))
+    )
+  )
 })
 
 
@@ -94,5 +120,10 @@ test_that("bioc_cast works on S4 vectors", {
   expect_identical(
     bioc_cast(rle, rle),
     rle
+  )
+
+  expect_identical(
+    bioc_cast(c("a", "a", "b"), S4Vectors::Rle("")),
+    S4Vectors::Rle(c("a", "b"), c(2L, 1L))
   )
 })

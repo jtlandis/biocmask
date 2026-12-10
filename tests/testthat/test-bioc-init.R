@@ -23,6 +23,10 @@ test_that("can init simiple vectors", {
     bioc_init(list(), 2L),
     list(NULL, NULL)
   )
+  expect_identical(
+    bioc_init(raw(), 2L),
+    raw(2)
+  )
 })
 
 test_that("can init simiple vectors with na = FALSE", {
@@ -50,6 +54,10 @@ test_that("can init simiple vectors with na = FALSE", {
     bioc_init(list(), 2L, na = FALSE),
     vector("list", 2L)
   )
+  expect_identical(
+    bioc_init(raw(), 2L, na = FALSE),
+    raw(2)
+  )
 })
 
 test_that("can init vctrs vectors", {
@@ -62,6 +70,31 @@ test_that("can init vctrs vectors", {
   expect_identical(
     bioc_init(.data, 2L, na = FALSE),
     vctrs::new_vctr(double(2L), class = "testing")
+  )
+})
+
+test_that("can init dataframes or rcrds", {
+  expect_identical(
+    bioc_init(iris[c("Sepal.Width", "Species")], 2),
+    df0(
+      list(
+        Sepal.Width = c(NA_real_, NA_real_),
+        Species = factor(c(NA, NA), levels(iris$Species))
+      ),
+      2
+    )
+  )
+  rcrd <- vctrs::new_rcrd(
+    list(x = double(), y = integer()),
+    class = "test_rcrd"
+  )
+
+  expect_identical(
+    bioc_init(rcrd, 2),
+    vctrs::new_rcrd(
+      list(x = c(NA_real_, NA_real_), y = c(NA_integer_, NA_integer_)),
+      class = "test_rcrd"
+    )
   )
 })
 
