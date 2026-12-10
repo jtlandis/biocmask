@@ -15,8 +15,7 @@ bioc_ptype <- S7::new_generic(
 S7::method(
   bioc_ptype,
   signature = class_vec
-) <- function(x,
-              ...) {
+) <- function(x, ...) {
   vctrs::vec_ptype(
     x = x,
     ...,
@@ -29,8 +28,7 @@ S7::method(
 S7::method(
   bioc_ptype,
   signature = class_vctrs_vec
-) <- function(x,
-              ...) {
+) <- function(x, ...) {
   vctrs::vec_ptype(
     x = x,
     ...,
@@ -43,8 +41,7 @@ S7::method(
 S7::method(
   bioc_ptype,
   signature = class_df
-) <- function(x,
-              ...) {
+) <- function(x, ...) {
   vctrs::vec_ptype(
     x = x,
     ...,
@@ -57,8 +54,7 @@ S7::method(
 S7::method(
   bioc_ptype,
   signature = class_s4_vec
-) <- function(x,
-              ...) {
+) <- function(x, ...) {
   x[0]
 }
 
@@ -66,7 +62,6 @@ S7::method(
 S7::method(
   bioc_ptype,
   signature = class_DF
-) <- function(x,
-              ...) {
+) <- function(x, ...) {
   slice_DF(x, 0L, ...)
 }

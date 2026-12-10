@@ -14,9 +14,7 @@ bioc_ptype2 <- S7::new_generic(
 S7::method(
   bioc_ptype2,
   signature = list(x = S7::class_any, y = NULL)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   bioc_ptype(x, ...)
 }
 
@@ -24,9 +22,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = NULL, y = S7::class_any)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   bioc_ptype(y, ...)
 }
 
@@ -34,9 +30,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = S7::class_any, y = S7::class_any)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   rlang::abort(
     sprintf(
       "cannot combind class <%s> with <%s>",
@@ -50,9 +44,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_vec, y = class_vec)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   vctrs::vec_ptype2(
     x = x,
     y = y,
@@ -67,9 +59,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_vec, y = class_vctrs_vec)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   vctrs::vec_ptype2(
     x = x,
     y = y,
@@ -84,9 +74,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_vctrs_vec, y = class_vec)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   vctrs::vec_ptype2(
     x = x,
     y = y,
@@ -100,9 +88,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_vctrs_vec, y = class_vctrs_vec)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   vctrs::vec_ptype2(
     x = x,
     y = y,
@@ -117,9 +103,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_df, y = class_df)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   vctrs::vec_ptype2(
     x = x,
     y = y,
@@ -134,9 +118,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_DF, y = class_df)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   x <- slice_DF(x, 0L)
   y <- vctrs::vec_ptype(y, x_arg = "y", call = caller_env())
   col_names <- union(names(x), names(y))
@@ -156,9 +138,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_df, y = class_DF)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   x <- vctrs::vec_ptype(x, x_arg = "x", call = caller_env())
   y <- slice_DF(y, 0L)
   col_names <- union(names(x), names(y))
@@ -178,9 +158,7 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_DF, y = class_DF)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   x <- slice_DF(x, 0L)
   y <- slice_DF(y, 0L)
   col_names <- union(names(x), names(y))
@@ -224,18 +202,14 @@ attempt_ptype2 <- function(x, y) {
 S7::method(
   bioc_ptype2,
   signature = list(x = class_s4_vec, y = class_s4_vec)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   attempt_ptype2(x, y)
 }
 
 S7::method(
   bioc_ptype2,
   signature = list(x = class_vec, y = class_s4_vec)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   attempt_ptype2(x, y)
 }
 
@@ -243,12 +217,9 @@ S7::method(
 S7::method(
   bioc_ptype2,
   signature = list(x = class_s4_vec, y = class_vec)
-) <- function(x,
-              y,
-              ...) {
+) <- function(x, y, ...) {
   attempt_ptype2(x, y)
 }
-
 
 
 #' @export
