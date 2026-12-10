@@ -19,7 +19,7 @@ abort_invalid_quo <- function() {
 #' shared environment, or may have cyclical relationships.
 #' @return An R6 object inheriting `biocmask_manager`
 #'
-#' @noRd
+#' @export
 biocmask_manager <- R6::R6Class(
   "biocmask_manager",
   public = list(
@@ -181,7 +181,7 @@ biocmask_manager <- R6::R6Class(
       }
       private$.extended_env[[private$.ctx_env[["biocmask:::ctx"]]]]
     },
-    #' @filed views shows what other contexts this current context can view.
+    #' @field views shows what other contexts this current context can view.
     views = function(value) {
       if (!missing(value)) {
         stop("`$views` is read only")
