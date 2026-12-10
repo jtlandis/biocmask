@@ -62,7 +62,6 @@ Collate:
     'class-replicated.R'
     'data.R'
     'mask_env_top.R'
-    'plyxp-support.R'
     'reexports-S4Vectors.R'
     'views.R'
     'zz-register.r'
