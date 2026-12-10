@@ -131,44 +131,29 @@ S7::method(
   )
 }
 
+df0 <- function(lst, nrows) {
+  attr(lst, "row.names") <- c(NA_integer_, -nrows)
+  class(lst) <- "data.frame"
+  lst
+}
+
+df_bioc_group_id <- function(df) {
+  lapply(df@listData, bioc_group_id) |>
+    df0(nrows = df@nrows) |>
+    vctrs::vec_group_id()
+}
 
 S7::method(
   bioc_group_loc,
   signature = class_DF
 ) <- function(x, ...) {
-  out <- lapply(x@listData, bioc_group_id) |>
-    as.data.frame() |>
-    vctrs::vec_group_loc()
-  out <- as_DF(as.list(out))
-  out$key <- bioc_slice(x, i = vapply(out$loc, `[`, 1L, 1L))
-  out
-}
-
-
-#' create groups
-#' @export
-create_groups <- function(.data, .rename = ".indices") {
-  # browser()
-  # check if length > 0
-  if (is_empty(.data)) {
-    return(NULL)
-  }
-  # check first index has length > 0
-  # assumes all others have similar length (probably not always true)
-  if (length(.data[[1]]) == 0) {
-    .data <- tibble::as_tibble(.data)
-    .data[[.rename]] <- list()
-    .data[[sprintf("%s_group_id", .rename)]] <- integer()
-    return(.data)
-  }
-  grouped <- bioc_group_loc(.data)
-  .data <- c(
-    as.list(grouped$key),
-    setNames(list(grouped$loc), .rename),
-    setNames(list(seq_len(length(grouped$loc))), sprintf("%s_group_id", .rename))
+  out <- df_bioc_group_id(x)
+  fct <- vctrs::new_factor(out, as.character(seq_len(attr(out, "n"))))
+  out <- unname(.Internal(split(seq_len(nrow(x)), fct)))
+  key <- bioc_slice(x, vapply(out, `[`, 1L, 1L))
+  rownames(key) <- NULL
+  DataFrame(
+    key = I(key),
+    loc = I(out)
   )
-  # .data <- as(grouped$key, "DataFrame")
-  # .data[[.rename]] <- grouped$loc
-  # .data[[sprintf("%s_group_id", .rename)]] <- seq_len(length(grouped$loc))
-  as_DF(.data)
 }
