@@ -28,6 +28,8 @@
 #' @importFrom vctrs vec_size_common
 #' @importFrom S4Vectors parallel_slot_names
 #' @importFrom S4Vectors showAsCell
+#' @importFrom S4Vectors DataFrame
+#' @importFrom S4Vectors I
 ## usethis namespace: end
 NULL
 
