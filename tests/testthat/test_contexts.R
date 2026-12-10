@@ -14,7 +14,7 @@ biocmask_eval_ctx <- function(
     .results,
     chops = {
       # internal to get chops as-is without forcing data
-      biocmask:::get_mask_chops(bm)[[.ctx]]
+      get_mask_chops(bm)[[.ctx]]
     },
     results = {
       bm$results()[[.ctx]]
