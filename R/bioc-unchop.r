@@ -1,96 +1,111 @@
-#' unchop a list-like object into some prototype
-#' @param x a list
-#' @param ptype prototype to unchop into
-#' @param ... unused
-#' @param indices optional list of integer vectors giving locations to splice
-#' elements x into the final vector.
-#' @export
-bioc_unchop <- function(x, ptype, ..., indices = NULL) {
-  vctrs::vec_assert(x, ptype = list())
-  bioc_unchop_ptype(ptype = ptype, x = x, ..., indices = indices)
-}
+#' @include bioc-.R
 
-#' @rdname bioc_unchop
+#' @title unchop a list of objects
+#' @name bioc_unchop
+#' @description
+#' A generic version of [`vctrs::list_unchop`][vctrs::list_unchop] meant to
+#' support S4 Vectors.
+#' @param x a list
+#' @param ptype the expected prototype of the output
+#' @param ... unused arguments
+#' @param indices optional list of integer vectors whose size is equal to that
+#' of x. This maps the the final index of each element in the output.
+#' @return an object of type `ptype` or the common ptype of elements of x.
 #' @export
-bioc_unchop_ptype <- S7::new_generic(
-  "bioc_unchop_ptype",
-  dispatch_args = "ptype",
-  function(ptype, x, ..., indices = NULL) S7_dispatch()
+bioc_unchop <- S7::new_generic(
+  "bioc_unchop",
+  c("x", "ptype"),
+  function(x, ptype = NULL, ..., indices = NULL) {
+    S7::S7_dispatch()
+  }
 )
 
+
 S7::method(
-  bioc_unchop_ptype,
-  signature = class_vec
-) <- function(ptype, x, ..., indices = NULL) {
+  bioc_unchop,
+  list(x = S7::class_list, ptype = class_vec | class_vctrs_vec | class_df)
+) <- function(x, ptype, ..., indices = NULL) {
   vctrs::list_unchop(x, indices = indices, ptype = ptype)
 }
 
 S7::method(
-  bioc_unchop_ptype,
-  signature = S7::class_any
-) <- function(ptype, x, ..., indices = NULL) {
-  vctrs::list_unchop(x, indices = indices, ptype = NULL)
-}
-
-S7::method(
-  bioc_unchop_ptype,
-  signature = class_vctrs_vec
-) <- function(ptype, x, ..., indices = NULL) {
-  vctrs::list_unchop(x, indices = indices, ptype = ptype)
-}
-
-S7::method(
-  bioc_unchop_ptype,
-  signature = class_s4_vec
-) <- function(ptype, x, ..., indices = NULL) {
-  merged <- do.call("c", x)
-  if (!is.null(indices)) {
-    # fun <- selectMethod("bioc_size", c(x = class(x[[1]])))
-    indices <- vctrs::list_unchop(indices)
-    merged <- bioc_slice(merged, order(indices))
-  }
-  merged
-}
-
-S7::method(
-  bioc_unchop_ptype,
-  signature = class_DF
-) <- function(ptype, x, ..., indices = NULL) {
-  merged <- do.call("rbind", x)
-  if (!is.null(indices)) {
-    # fun <- selectMethod("bioc_size", c(x = class(x[[1]])))
-    indices <- vctrs::list_unchop(indices)
-    merged <- bioc_slice(merged, order(indices))
-  }
-  merged
-}
-
-S7::method(
-  bioc_unchop_ptype,
-  signature = NULL
-) <- function(ptype, x, ..., indices = NULL) {
-  ptype <- bioc_ptype_common_list(x, NULL)
+  bioc_unchop,
+  list(x = class_CompressedList, ptype = NULL)
+) <- function(x, ptype, ..., indices = NULL) {
+  ptype <- bioc_slice(x@unlistData, 0L)
+  # prevent recusion case
   if (is.null(ptype)) {
-    if (all(are_null <- vapply(x, is.null, FUN.VALUE = FALSE))) {
-      # if all objects are null in the list, return NULL
-      return(NULL)
-    } else {
-      # otherwise tell user some indices are non-null but we can't infer
-      # a common prototype
-      rlang::abort(
-        c("Can't infer common prototype for unchop.",
-          i = sprintf(
-            "%i/%i elements are non-NULL, please supply `ptype` explicitly.",
-            sum(!are_null),
-            length(are_null)
-          )
-        ),
-      )
-    }
+    return(NULL)
   }
-  bioc_unchop_ptype(
+  bioc_unchop(
     x,
     ptype = ptype,
     indices = indices
   )
 }
+
+S7::method(
+  bioc_unchop,
+  list(x = class_CompressedList, ptype = S7::class_any)
+) <- function(x, ptype, ..., indices = NULL) {
+  unlistData <- x@unlistData
+  if (!is.null(indices)) {
+    indices <- vctrs::bioc_unchop(indices)
+    unlistData <- bioc_slice(unlistData, order(indices))
+  }
+  unlistData
+}
+
+S7::method(
+  bioc_unchop,
+  list(x = S7::class_list, ptype = NULL)
+) <- function(x, ptype, ..., indices = NULL) {
+  ptype <- bioc_ptype_common_list(x, NULL)
+  # prevent recusion case
+  if (is.null(ptype)) {
+    return(NULL)
+  }
+  bioc_unchop(
+    x,
+    ptype = ptype,
+    indices = indices
+  )
+}
+
+S7::method(
+  bioc_unchop,
+  list(x = S7::class_list, ptype = S7::class_any)
+) <- function(x, ptype, ..., indices = NULL) {
+  vctrs::bioc_unchop(x, indices = indices, ptype = ptype)
+}
+
+S7::method(
+  bioc_unchop,
+  list(x = S7::class_list, ptype = class_s4_vec)
+) <-
+  function(x, ptype, ..., indices = NULL) {
+    x <- lapply(x, bioc_cast, to = ptype)
+    merged <- do.call("c", x)
+    if (!is.null(indices)) {
+      indices <- vctrs::list_unchop(indices)
+      merged <- bioc_slice(merged, order(indices))
+    }
+    merged
+  }
+
+S7::method(
+  bioc_unchop,
+  list(x = S7::class_list, ptype = class_DF)
+) <-
+  function(x, ptype, ..., indices = NULL) {
+    mcols <- S4Vectors::mcols(ptype)
+    S4Vectors::mcols(ptype) <- NULL
+    x <- lapply(x, bioc_cast, to = ptype)
+    merged <- do.call("rbind", x)
+    S4Vectors::mcols(merged) <- mcols
+    if (!is.null(indices)) {
+      indices <- vctrs::list_unchop(indices)
+      merged <- bioc_slice(merged, order(indices))
+    }
+    merged
+  }
