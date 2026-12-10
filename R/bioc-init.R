@@ -178,10 +178,7 @@ S7::method(
   bioc_init,
   signature = class_s4_vec
 ) <- function(x, size = 0L, na = TRUE, ...) {
-  tryCatch(
-    s4_init(x = x, size = size),
-    error = function(cnd) {}
-  )
+  try_s4_init(object = x, size = size, na = na)
 }
 
 
