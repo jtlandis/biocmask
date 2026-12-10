@@ -30,3 +30,60 @@ test_that("correct number of groups for ungrouped and grouped `df_simple`", {
   expect_identical(gbm$n_groups, 1L)
   gbm$ctx <- "default"
 })
+
+
+test_that("new_biocmask_manager is not implemented", {
+  expect_error(new_biocmask_manager(), "Can't find")
+  expect_error(new_biocmask_manager(NULL), "Can't find")
+  expect_error(new_biocmask_manager(list()), "Can't find")
+  expect_error(new_biocmask_manager(iris), "Can't find")
+})
+
+test_that("biocmask_manager can make simple masks", {
+  expect_no_error(mask <- new_biocmask(dummy_list))
+  expect_s3_class(mask, "biocmask")
+  expect_identical(mask$eval(quo(value)), 42)
+
+  expect_no_error(mask <- new_biocmask(df_simple))
+  expect_s3_class(mask, "biocmask")
+  expect_identical(
+    mask$eval(quo(condition)),
+    S4Vectors::Rle(c("cntrl", "drug"), c(4, 4))
+  )
+
+  expect_no_error(
+    mask <- new_biocmask(
+      df_simple,
+      as_index_grouping(df_simple$condition) |> as.list()
+    )
+  )
+  # non-API - be warned!
+  set_group_id <- function(mask, id) {
+    id <- vctrs::vec_cast(id, integer())
+    env <- mask$environments@env_current_group_info
+    env[[
+      "biocmask:::ctx:::group_id"
+    ]] <- id
+    invisible(mask)
+  }
+
+  expect_s3_class(mask, "biocmask")
+  expect_identical(
+    mask$eval(quo(condition)),
+    S4Vectors::Rle(c("cntrl"), 4)
+  )
+
+  set_group_id(mask, 2L)
+
+  expect_identical(
+    mask$eval(quo(condition)),
+    S4Vectors::Rle(c("drug"), 4)
+  )
+
+  set_group_id(mask, 3L)
+
+  expect_error(
+    mask$eval(quo(condition)),
+    "subscript out of bounds"
+  )
+})

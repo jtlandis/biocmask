@@ -30,7 +30,7 @@ link_view_specs <- function(bm) {
 
 df_simple_mask <- function() {
   m1 <- biocmask$new(
-    df_simple,
+    biocmask::df_simple,
     .indices = NULL
   )
   m2 <- biocmask$new(
@@ -39,7 +39,7 @@ df_simple_mask <- function() {
   )
 
   biocmask_manager$new(
-    df_simple,
+    biocmask::df_simple,
     .masks = list(default = m1, metadata = m2)
   ) |>
     link_view_specs()
@@ -47,7 +47,7 @@ df_simple_mask <- function() {
 
 df_simple_grouped_mask <- function() {
   m1 <- biocmask$new(
-    df_simple,
+    biocmask::df_simple,
     .indices = list(c(1, 3, 5, 7), c(2, 4, 6, 8))
   )
   m2 <- biocmask$new(
@@ -55,7 +55,7 @@ df_simple_grouped_mask <- function() {
     .indices = NULL
   )
   biocmask_manager$new(
-    df_simple,
+    biocmask::df_simple,
     .masks = list(default = m1, metadata = m2)
   ) |>
     link_view_specs()
