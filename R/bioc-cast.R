@@ -49,7 +49,10 @@ S7::method(
 
 S7::method(
   bioc_cast,
-  signature = list(from = class_vec, to = class_vec)
+  signature = list(
+    from = class_vec | class_vctrs_vec,
+    to = class_vec | class_vctrs_vec
+  )
 ) <- function(from, to, ...) {
   vctrs::vec_cast(
     x = from,
@@ -61,48 +64,6 @@ S7::method(
   )
 }
 
-S7::method(
-  bioc_cast,
-  signature = list(from = class_vec, to = class_vctrs_vec)
-) <- function(from, to, ...) {
-  vctrs::vec_cast(
-    x = from,
-    to = to,
-    ...,
-    x_arg = "from",
-    to_arg = "to",
-    call = caller_env()
-  )
-}
-
-
-S7::method(
-  bioc_cast,
-  signature = list(from = class_vctrs_vec, to = class_vec)
-) <- function(from, to, ...) {
-  vctrs::vec_cast(
-    x = from,
-    to = to,
-    ...,
-    x_arg = "from",
-    to_arg = "to",
-    call = caller_env()
-  )
-}
-
-S7::method(
-  bioc_cast,
-  signature = list(from = class_vctrs_vec, to = class_vctrs_vec)
-) <- function(from, to, ...) {
-  vctrs::vec_cast(
-    x = from,
-    to = to,
-    ...,
-    x_arg = "from",
-    to_arg = "to",
-    call = caller_env()
-  )
-}
 
 S7::method(
   bioc_cast,
