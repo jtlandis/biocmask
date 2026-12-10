@@ -30,6 +30,8 @@
 #' @importFrom S4Vectors showAsCell
 #' @importFrom S4Vectors DataFrame
 #' @importFrom S4Vectors I
+#' @importFrom S4Vectors mcols `mcols<-`
+#' @importFrom S4Vectors metadata `metadata<-`
 ## usethis namespace: end
 NULL
 

@@ -3,8 +3,6 @@
 S3method("@",biocmask_envs)
 S3method("@<-",biocmask_envs)
 S3method(.AtNames,biocmask_envs)
-S3method(new_biocmask,default)
-S3method(new_biocmask_manager,SummarizedExperiment)
 S3method(print,View)
 S3method(print,view_spec)
 export("mcols<-")

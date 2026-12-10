@@ -4,16 +4,28 @@
 \alias{new_biocmask}
 \title{Get a biocmask R6 object}
 \usage{
-new_biocmask(.data, .indices, .top, .bot, ...)
+new_biocmask(
+  .data,
+  indices = NULL,
+  bottom = new_bioc_top_env(),
+  top = bottom,
+  ...
+)
 }
 \arguments{
 \item{.data}{the data to be masked}
 
-\item{.indices}{a list of integer vectors for each group}
+\item{indices}{a list of integer vectors for each group}
 
-\item{.top}{the top environment for this mask}
+\item{bottom, top}{\code{bottom} and \code{top} are expected to be the environments for
+this datamask. The biocmask R6 object will construct a new bottom
+environment from "bottom" internally for \link[rlang:new_data_mask]{rlang::new_data_mask}. \code{top} is
+required to be the parent of bottom and top should be an environment that
+you own. The rlang package's tidy evaluation engine will modify the parent
+of \code{top}. See \link[rlang:new_data_mask]{rlang::new_data_mask} for more details.
+environment that you own.}
 
-\item{.bot}{the bottom environment for this mask}
+\item{top}{the top environment for this mask}
 }
 \value{
 some R6 object inheriting from biocmask

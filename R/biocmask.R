@@ -1,84 +1,137 @@
 #' @title New Biocmask
 #' @name new_biocmask_manager
 #' @description
-#' Create a biocmask for an object
+#' Create a biocmask_manager for an object, enabling multi-mask evaluation
+#' contexts. This is generally not expected to be made manually by users, but a
+#' tool for developers to construct implementations for functions with
+#' non-standard evaluation behavior, such as in the dplyr package.
 #' @param obj Dispatch Object
 #' @param ... Not used
 #' @return a biocmask_manager R6 class object
 #' @seealso [biocmask::BiocmaskManager]
+#' @details
+#'
+#' biocmask does not export methods for new_biocmask_manager() generic
+#' as it is expected to be implemented by packages for specific classes.
+#' The plyxp package implements the biocmask_manager for SummarizedExperiment
+#' objects. If your object does not need multi-mask evaluation, consider the
+#' simpler [new_biocmask] generic, whose default behavior works for any object
+#' that coerceable to a list with [base::as.list].
+#'
 #' @examples
 #'
-#' manager <- new_biocmask_manager(se_simple)
-#' manager$ctx
-#' q <- biocmask_quos(
-#'   counts_1 = counts + 1,
-#'   cols(is_drug = condition == "drug"),
-#'   .ctx_default = "assays",
-#'   .ctx_opt = c("rows", "cols")
+#' # multi-mask for DFrame and metadata
+#' df <- biocmask::df_simple
+#' S4Vectors::metadata(df) <- list(tag = "hello world", value = 42)
+#'
+#' bm <- biocmask_manager$new(
+#'  df,
+#' .masks = list(
+#'  default = new_biocmask(df),
+#'  metadata = new_biocmask(S4Vectors::metadata(df))
+#'  )
 #' )
-#' manager$eval(q[[1]])
-#' manager$results()
-#' # evaluating second quo without switching contexts will error
-#' manager$eval(q[[2]]) |> try()
-#' manager$ctx <- "cols"
-#' manager$ctx
-#' manager$eval(q[[2]])
-#' manager$results()
+#'
+#' quos <- biocmask_quos(
+#'  log_signal = log(signal),
+#'  metadata(info = "INFO"),
+#'  # must specify how to interpret contexts
+#'  .ctx = c("default", "metadata")
+#' )
+#' bm$ctx
+#' bm$eval(quos[[1]])
+#' bm$ctx <- "metadata"
+#' bm$eval(quos[[2]])
+#'
+#' bm$results()
+#'
+#' # to link contexts together, the mapping must be constructed manually
+#' # with new_view_spec
+#'
+#' # metadata is always the same regardless of which
+#' # group of the data we are in. Thus this a simple spec
+#' view_meta_from_df <- new_view_spec(
+#'   ctx = "metadata",
+#'   from = "default",
+#'   # a mapping of the group indices in the "from" context
+#'   # to the groups of the "ctx" context
+#'   .mapper = ~1L, # all groups of df map to same chop
+#' )
+#'
+#' view_df_from_meta <- new_view_spec(
+#'   ctx = "default",
+#'   from = "metadata",
+#'   # n_groups and is_grouped are considered "installed"
+#'   # variables within the spec. They are lazily evaluated
+#'   # and allow for caching data that may be helpful within
+#'   # the .mapper, asis, and reshape arguments.
+#'   n_groups = .ctx[["biocmask:::ctx:::n_groups"]],
+#'   is_grouped = .ctx[[".is_grouped"]],
+#'   # conceptually, the metadata is unstructured and
+#'   # shouldn't have any groups. Thus in trying to view any
+#'   # data, it should see "all" groups.
+#'   .mapper = ~base::seq_len(n_groups),
+#'   # if `ctx` is grouped, unchop `.x`. `.x` is a list of chops
+#'   # from the indices specified by .mapper
+#'   asis = ~ if (is_grouped) {
+#'     bioc_unchop(.x, indices = .ctx[[".indices"]])
+#'   } else {
+#'     .subset2(.x, 1L)
+#'   }
+#' )
+#'
+#' bm$link_ctx(view_df_from_meta, "data")
+#' bm$link_ctx(view_meta_from_df)
+#'
+#' # now pronouns are available for use.
+#'
+#' quos <- biocmask_quos(
+#'   from_meta = .metadata$value,
+#'   metadata(from_data = .data$condition),
+#'   .ctx = c("default", "metadata")
+#' )
+#' bm$ctx <- "default"
+#' bm$eval(quo[[1]])
+#'
+#' bm$ctx <- "metadata"
+#' bm$eval(quos[[2]])
+#' bm$results()
+#'
+#'
+#' \dontrun {
+#'  # full example from plyxp package
+#'  manager <- new_biocmask_manager(plyxp::se_simple)
+#'  manager$ctx
+#'  q <- biocmask_quos(
+#'    counts_1 = counts + 1,
+#'    cols(is_drug = condition == "drug"),
+#'    .ctx = c("assays", "rows", "cols")
+#'  )
+#'  manager$eval(q[[1]])
+#'  manager$results()
+#'  # evaluating second quo without switching contexts will error
+#'  manager$eval(q[[2]]) |> try()
+#'  manager$ctx <- "cols"
+#'  manager$ctx
+#'  manager$eval(q[[2]])
+#'  manager$results()
+#' }
+#'
 #'
 #' @export
-new_biocmask_manager <- function(obj, ...) {
-  UseMethod("new_biocmask_manager")
-}
+new_biocmask_manager <- S7::new_generic(
+  "new_biocmask_manager",
+  "obj",
+  function(obj, ...) S7::S7_dispatch()
+)
 
-#' @rdname new_biocmask_manager
-#' @export
-new_biocmask_manager.SummarizedExperiment <- function(obj, ...) {
-  groups <- group_details(obj)
-  expanded <- expand_groups2(groups$row_groups, groups$col_groups)
-  nr <- nrow(obj)
-  nc <- ncol(obj)
-  shared_ctx_env <- prepare_shared_ctx_env(groups = groups, expanded = expanded)
-
-  mask_assay <- biocmask_assay$new(
-    assays(obj),
-    get_group_indices(groups, expanded, "assay"),
-    .nrow = nr,
-    .ncol = nc,
-    .env_bot = shared_ctx_env,
-    .env_top = top_env
-  )
-  mask_rows <- biocmask$new(
-    prepend_rownames(rowData(obj), column = ".features"),
-    get_group_indices(groups, expanded, "rowData"),
-    .env_bot = shared_ctx_env,
-    .env_top = top_env
-  )
-  mask_cols <- biocmask$new(
-    prepend_rownames(colData(obj), column = ".samples"),
-    get_group_indices(groups, expanded, "colData"),
-    .env_bot = shared_ctx_env,
-    .env_top = top_env
-  )
-
-  extended_environments <- connect_masks(
-    mask_assays = mask_assay,
-    mask_rows = mask_rows,
-    mask_cols = mask_cols
-  )
-
-  biocmask_manager$new(
-    .data = obj,
-    .masks = list(assays = mask_assay, rows = mask_rows, cols = mask_cols),
-    .ctx_env = shared_ctx_env,
-    .extended_env = extended_environments
-  )
-}
-
+#' @include biocmask-quos.R
 get_biocmask_quo_ctx <- function(quo, index, env = rlang::caller_env()) {
-  ctx <- attr(quo, which = "biocmask:::ctx", exact = TRUE)
+  ctx <- biocmask_quo_ctx(quo)
   if (is.null(ctx)) {
     cli::cli_abort(
-      c("quosure is missing 'biocmask:::ctx' attribute.",
+      c(
+        "quosure is missing 'biocmask:::ctx' attribute.",
         i = "error occured on index {i}",
         i = "Was the quosure created without using `biocmask::biocmask_quos()`?"
       ),
@@ -123,7 +176,11 @@ biocmask_manager_evaluate <- function(
       current_ctx <- mask_manager$ctx
       current_gid <- mask_manager$group_id
       cli::cli_abort(
-        message = "an error occured in group {current_gid} of `{current_ctx}` context",
+        message = sprintf(
+          "an error occured in group %i of `%s` context",
+          current_gid,
+          current_ctx
+        ),
         parent = cnd,
         call = .call,
         class = "biocmask_eval_error"
@@ -140,20 +197,44 @@ biocmask_manager_evaluate <- function(
 #' the environment heirarchy.
 #'
 #' @param .data the data to be masked
-#' @param .indices a list of integer vectors for each group
-#' @param .top the top environment for this mask
-#' @param .bot the bottom environment for this mask
+#' @param indices a list of integer vectors for each group
+#' @param bottom,top `bottom` and `top` are expected to be the environments for
+#' this datamask. The biocmask R6 object will construct a new bottom
+#' environment from "bottom" internally for [rlang::new_data_mask]. `top` is
+#' required to be the parent of bottom and top should be an environment that
+#' you own. The rlang package's tidy evaluation engine will modify the parent
+#' of `top`. See [rlang::new_data_mask] for more details.
+#' environment that you own.
+#' @param top the top environment for this mask
 #'
 #' @return some R6 object inheriting from biocmask
 #' @export
-new_biocmask <- function(.data, .indices, .top, .bot, ...) {
-  UseMethod("new_biocmask")
-}
+new_biocmask <- S7::new_generic(
+  "new_biocmask",
+  ".data",
+  function(
+    .data,
+    indices = NULL,
+    bottom = new_bioc_top_env(),
+    top = bottom,
+    ...
+  ) {
+    S7::S7_dispatch()
+  }
+)
 
-
-#' @export
-new_biocmask.default <- function(.data, .indices, .top, .bot, ...) {
+S7::method(new_biocmask, S7::class_any) <- function(
+  .data,
+  indices = NULL,
+  bottom = new_bioc_top_env(),
+  top = bottom,
+  ...
+) {
+  .data <- as.list(.data)
   biocmask$new(
-    .data = .data, .indices = .indices, .env_bot = .bot, .env_top = .top
+    .data = .data,
+    .indices = indices,
+    .env_bot = bottom,
+    .env_top = top
   )
 }

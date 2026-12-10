@@ -232,7 +232,7 @@ bioc_ptype_common_list <- function(dots, .ptype) {
   base::Reduce(bioc_ptype2, x = dots, init = .ptype)
 }
 
-#' @include bioc-unchop.r
+#' @include bioc-unchop.R
 #' @title concatinate vector objects
 #' concatinate objects
 #' @description

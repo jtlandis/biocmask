@@ -2,12 +2,9 @@
 % Please edit documentation in R/biocmask.R
 \name{new_biocmask_manager}
 \alias{new_biocmask_manager}
-\alias{new_biocmask_manager.SummarizedExperiment}
 \title{New Biocmask}
 \usage{
 new_biocmask_manager(obj, ...)
-
-\method{new_biocmask_manager}{SummarizedExperiment}(obj, ...)
 }
 \arguments{
 \item{obj}{Dispatch Object}
@@ -18,26 +15,118 @@ new_biocmask_manager(obj, ...)
 a biocmask_manager R6 class object
 }
 \description{
-Create a biocmask for an object
+Create a biocmask_manager for an object, enabling multi-mask evaluation
+contexts. This is generally not expected to be made manually by users, but a
+tool for developers to construct implementations for functions with
+non-standard evaluation behavior, such as in the dplyr package.
+}
+\details{
+biocmask does not export methods for new_biocmask_manager() generic
+as it is expected to be implemented by packages for specific classes.
+The plyxp package implements the biocmask_manager for SummarizedExperiment
+objects. If your object does not need multi-mask evaluation, consider the
+simpler \link{new_biocmask} generic, whose default behavior works for any object
+that coerceable to a list with \link[base:as.list]{base::as.list}.
 }
 \examples{
 
-manager <- new_biocmask_manager(se_simple)
-manager$ctx
-q <- biocmask_quos(
-  counts_1 = counts + 1,
-  cols(is_drug = condition == "drug"),
-  .ctx_default = "assays",
-  .ctx_opt = c("rows", "cols")
+# multi-mask for DFrame and metadata
+df <- biocmask::df_simple
+S4Vectors::metadata(df) <- list(tag = "hello world", value = 42)
+
+bm <- biocmask_manager$new(
+ df,
+.masks = list(
+ default = new_biocmask(df),
+ metadata = new_biocmask(S4Vectors::metadata(df))
+ )
 )
-manager$eval(q[[1]])
-manager$results()
-# evaluating second quo without switching contexts will error
-manager$eval(q[[2]]) |> try()
-manager$ctx <- "cols"
-manager$ctx
-manager$eval(q[[2]])
-manager$results()
+
+quos <- biocmask_quos(
+ log_signal = log(signal),
+ metadata(info = "INFO"),
+ # must specify how to interpret contexts
+ .ctx = c("default", "metadata")
+)
+bm$ctx
+bm$eval(quos[[1]])
+bm$ctx <- "metadata"
+bm$eval(quos[[2]])
+
+bm$results()
+
+# to link contexts together, the mapping must be constructed manually
+# with new_view_spec
+
+# metadata is always the same regardless of which
+# group of the data we are in. Thus this a simple spec
+view_meta_from_df <- new_view_spec(
+  ctx = "metadata",
+  from = "default",
+  # a mapping of the group indices in the "from" context
+  # to the groups of the "ctx" context
+  .mapper = ~1L, # all groups of df map to same chop
+)
+
+view_df_from_meta <- new_view_spec(
+  ctx = "default",
+  from = "metadata",
+  # n_groups and is_grouped are considered "installed"
+  # variables within the spec. They are lazily evaluated
+  # and allow for caching data that may be helpful within
+  # the .mapper, asis, and reshape arguments.
+  n_groups = .ctx[["biocmask:::ctx:::n_groups"]],
+  is_grouped = .ctx[[".is_grouped"]],
+  # conceptually, the metadata is unstructured and
+  # shouldn't have any groups. Thus in trying to view any
+  # data, it should see "all" groups.
+  .mapper = ~base::seq_len(n_groups),
+  # if `ctx` is grouped, unchop `.x`. `.x` is a list of chops
+  # from the indices specified by .mapper
+  asis = ~ if (is_grouped) {
+    bioc_unchop(.x, indices = .ctx[[".indices"]])
+  } else {
+    .subset2(.x, 1L)
+  }
+)
+
+bm$link_ctx(view_df_from_meta, "data")
+bm$link_ctx(view_meta_from_df)
+
+# now pronouns are available for use.
+
+quos <- biocmask_quos(
+  from_meta = .metadata$value,
+  metadata(from_data = .data$condition),
+  .ctx = c("default", "metadata")
+)
+bm$ctx <- "default"
+bm$eval(quo[[1]])
+
+bm$ctx <- "metadata"
+bm$eval(quos[[2]])
+bm$results()
+
+
+\dontrun {
+ # full example from plyxp package
+ manager <- new_biocmask_manager(plyxp::se_simple)
+ manager$ctx
+ q <- biocmask_quos(
+   counts_1 = counts + 1,
+   cols(is_drug = condition == "drug"),
+   .ctx = c("assays", "rows", "cols")
+ )
+ manager$eval(q[[1]])
+ manager$results()
+ # evaluating second quo without switching contexts will error
+ manager$eval(q[[2]]) |> try()
+ manager$ctx <- "cols"
+ manager$ctx
+ manager$eval(q[[2]])
+ manager$results()
+}
+
 
 }
 \seealso{

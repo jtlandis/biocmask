@@ -1,6 +1,6 @@
 #' @include bioc-ptype.R
 #' @include bioc-ptype2.R
-#' @include bioc-init.r
+#' @include bioc-init.R
 
 #' @export
 bioc_cast <- S7::new_generic(
