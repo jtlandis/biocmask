@@ -8,10 +8,10 @@
 
 
 .onLoad <- function(...) {
-  register_with_package(
-    "IRanges",
-    register_iranges_init
-  )
+  # register_with_package(
+  #   "IRanges",
+  #   register_iranges_init
+  # )
   register_with_package(
     "GenomicRanges",
     register_granges_init
