@@ -204,38 +204,3 @@ S7::method(
 ) <- function(from, to, ...) {
   methods::as(from, class(to))
 }
-
-# attempt_ptype2 <- function(x, y) {
-#   out <- c(x, y)
-#   out[0]
-# }
-
-# S7::method(
-#   bioc_ptype2,
-#   signature = list(x = class_s4_vec, y = class_s4_vec),
-#   def = function(x,
-#                  y,
-#                  ...) {
-#     attempt_ptype2(x, y)
-#   }
-# )
-
-# S7::method(
-#   bioc_ptype2,
-#   signature = list(x = class_vec, y = class_s4_vec),
-#   def = function(x,
-#                  y,
-#                  ...) {
-#     attempt_ptype2(x, y)
-#   }
-# )
-
-# S7::method(
-#   bioc_ptype2,
-#   signature = list(x = class_s4_vec, y = class_vec),
-#   def = function(x,
-#                  y,
-#                  ...) {
-#     attempt_ptype2(x, y)
-#   }
-# )
