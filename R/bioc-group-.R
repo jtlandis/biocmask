@@ -157,3 +157,66 @@ S7::method(
     loc = I(out)
   )
 }
+
+
+proxy_compress <- function(cmp) {
+  ids <- rep(seq_len(bioc_size(cmp)), lengths(cmp))
+  uids <- bioc_group_id(unlist(cmp))
+  res <- split(uids, ids) |> vec_group_loc()
+  res
+}
+
+S7::method(
+  bioc_group_loc,
+  class_CompressedList
+) <- function(x, ...) {
+  proxy <- proxy_compress(cmp = x)
+  DataFrame(
+    key = I(bioc_slice(x, vapply(proxy$loc, `[`, 1L, 1L))),
+    loc = I(proxy$loc)
+  )
+}
+
+S7::method(
+  bioc_group_id,
+  class_CompressedList
+) <- function(x, ...) {
+  proxy <- proxy_compress(cmp = x)
+  loc <- proxy$loc
+  ints <- structure(integer(length(x)), n = length(loc))
+  for (i in seq_along(loc)) {
+    ints[loc[[i]]] <- i
+  }
+  ints
+}
+
+# # create groups
+# # @export
+# create_groups <- function(.data, .rename = ".indices") {
+#   # browser()
+#   # check if length > 0
+#   if (is_empty(.data)) {
+#     return(NULL)
+#   }
+#   # check first index has length > 0
+#   # assumes all others have similar length (probably not always true)
+#   if (length(.data[[1]]) == 0) {
+#     .data <- tibble::as_tibble(.data)
+#     .data[[.rename]] <- list()
+#     .data[[sprintf("%s_group_id", .rename)]] <- integer()
+#     return(.data)
+#   }
+#   grouped <- bioc_group_loc(.data)
+#   .data <- c(
+#     as.list(grouped$key),
+#     setNames(list(grouped$loc), .rename),
+#     setNames(
+#       list(seq_len(length(grouped$loc))),
+#       sprintf("%s_group_id", .rename)
+#     )
+#   )
+#   # .data <- as(grouped$key, "DataFrame")
+#   # .data[[.rename]] <- grouped$loc
+#   # .data[[sprintf("%s_group_id", .rename)]] <- seq_len(length(grouped$loc))
+#   as_DF(.data)
+# }
