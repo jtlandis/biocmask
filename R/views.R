@@ -216,7 +216,7 @@ link_view <- function(bm, .view) {
       {
         # stopifnot(length(!!name_sym)!=.__from_n_groups__.)
         base::mapply(
-          .f = \(.x, .i) .y,
+          FUN = \(.x, .i) .y,
           .x = (!!name_sym)[.__uniq_indx__.],
           .i = seq_len(.from[["biocmask:::ctx:::n_groups"]]),
           SIMPLIFY = FALSE
