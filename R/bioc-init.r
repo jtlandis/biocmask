@@ -263,7 +263,7 @@ bioc_init_DF <- function(x, size = 0L, na = TRUE, ...) {
     nrows = size
   )
   if (!is.null(mcols <- S4Vectors::mcols(x))) {
-    S4Vectors::mcols(out) <- bioc_init_DF(mcols, size = n)
+    S4Vectors::mcols(out) <- mcols
   }
   out
 }
