@@ -111,10 +111,16 @@ s4_init <- function(object, size = 0L, na = TRUE) {
   optional_slots <- default_slots[
     !names(default_slots) %in% names(required_slots)
   ]
-  # a cheaky solution is to just take the data
-  # on the provided object as a valid template
+
   attrs <- lapply(names(default_slots), \(name) slot(object, name))
   names(attrs) <- names(default_slots)
+  # a cheaky solution is to just take the data
+  # on the provided object as a valid template...
+  # perhaps in the future, the optional_slots should do
+  # lapply(attrs[names(optional_slots)], bioc_init, size = 0L)
+  # The downside however, if the below "new" call fails,
+  # I'm unsure of how the caller can retry except with the data
+  # on the object already
   optional_slots <- attrs[names(optional_slots)]
   required_slots <- map2(
     required_slots,
