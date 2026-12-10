@@ -20,42 +20,8 @@ bioc_recycle <- S7::new_generic(
 
 S7::method(
   bioc_recycle,
-  signature = class_vec
-) <- function(x,
-              size,
-              ...) {
-  vctrs::vec_recycle(
-    x = x,
-    size = size,
-    ...,
-    x_arg = "x",
-    call = caller_env()
-  )
-}
-
-
-S7::method(
-  bioc_recycle,
-  signature = class_vctrs_vec
-) <- function(x,
-              size,
-              ...) {
-  vctrs::vec_recycle(
-    x = x,
-    size = size,
-    ...,
-    x_arg = "x",
-    call = caller_env()
-  )
-}
-
-
-S7::method(
-  bioc_recycle,
-  signature = class_df
-) <- function(x,
-              size,
-              ...) {
+  signature = class_vec | class_vctrs_vec | class_df
+) <- function(x, size, ...) {
   vctrs::vec_recycle(
     x = x,
     size = size,
@@ -69,13 +35,13 @@ S7::method(
 S7::method(
   bioc_recycle,
   signature = class_s4_vec
-) <- function(x,
-              size,
-              ...,
-              x_arg = "",
-              call = caller_env()) {
-  if (!is.numeric(size)) abort("argument `size` should be integer-ish")
-  if (length(size) != 1L) abort("argument `size` should be length 1L")
+) <- function(x, size, ..., x_arg = "", call = caller_env()) {
+  if (!is.numeric(size)) {
+    abort("argument `size` should be integer-ish")
+  }
+  if (length(size) != 1L) {
+    abort("argument `size` should be length 1L")
+  }
   vec_len <- bioc_size(x)
   vec_len |>
     match(c(1L, size), nomatch = 3L) |>

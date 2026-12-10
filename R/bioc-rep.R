@@ -21,7 +21,7 @@ bioc_rep <- S7::new_generic(
 
 S7::method(
   bioc_rep,
-  signature = class_vec
+  signature = class_vec | class_vctrs_vec | class_df
 ) <- function(x, times, ...) {
   vctrs::vec_rep(
     x = x,
@@ -33,44 +33,19 @@ S7::method(
   )
 }
 
-
-S7::method(
-  bioc_rep,
-  signature = class_vctrs_vec
-) <- function(x, times, ...) {
-  vctrs::vec_rep(
-    x = x,
-    times = times,
-    ...,
-    error_call = caller_env(),
-    x_arg = "x",
-    times_arg = "times"
-  )
-}
-
-S7::method(
-  bioc_rep,
-  signature = class_df
-) <- function(x, times, ...) {
-  vctrs::vec_rep(
-    x = x,
-    times = times,
-    ...,
-    error_call = caller_env(),
-    x_arg = "x",
-    times_arg = "times"
-  )
-}
 
 S7::method(
   bioc_rep,
   signature = class_s4_vec
 ) <- function(
-    x,
-    times,
-    ...) {
+  x,
+  times,
+  ...
+) {
   times <- vctrs::vec_cast(times, integer(1), x_arg = "times")
-  if (length(times) != 1L) abort("`times` must be a single number")
+  if (length(times) != 1L) {
+    abort("`times` must be a single number")
+  }
   rep(x, times)
 }
 
@@ -84,11 +59,12 @@ bioc_rep_each <- S7::new_generic(
 
 S7::method(
   bioc_rep_each,
-  signature = class_vec
+  signature = class_vec | class_vctrs_vec | class_df
 ) <- function(
-    x,
-    times,
-    ...) {
+  x,
+  times,
+  ...
+) {
   vctrs::vec_rep_each(
     x = x,
     times = times,
@@ -99,31 +75,18 @@ S7::method(
   )
 }
 
-S7::method(
-  bioc_rep_each,
-  signature = class_vctrs_vec
-) <- function(
-    x,
-    times,
-    ...) {
-  vctrs::vec_rep_each(
-    x = x,
-    times = times,
-    ...,
-    x_arg = "x",
-    times_arg = "times",
-    error_call = caller_env()
-  )
-}
 
 S7::method(
   bioc_rep_each,
   signature = class_s4_vec
 ) <- function(
-    x,
-    times,
-    ...) {
+  x,
+  times,
+  ...
+) {
   times <- vctrs::vec_cast(times, integer(1), x_arg = "times")
-  if (length(times) != 1L) abort("`times` must be a single number")
+  if (length(times) != 1L) {
+    abort("`times` must be a single number")
+  }
   rep(x, each = times)
 }
