@@ -235,11 +235,11 @@ S7::method(
 # }
 
 bioc_init_mcols <- function(to, from, size, na = TRUE) {
-  S4Vectors::mcols(to) <- bioc_init_DF(
-    S4Vectors::mcols(from),
-    size = size,
-    na = na
-  )
+  from_mcols <- mcols(from)
+  if (!is.null(from_mcols)) {
+    from_mcols <- bioc_init_DF(from_mcols, size = size, na = na)
+  }
+  S4Vectors::mcols(to) <- from_mcols
   to
 }
 
