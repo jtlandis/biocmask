@@ -72,7 +72,7 @@ as_trans_fn <- function(fn) {
 #' attr(quos[[2]], "biocmask:::ctx")
 #' attr(quos[[3]], "biocmask:::ctx")
 #'
-#' @noRd
+#' @export
 biocmask_quos <- function(
   ...,
   .named = TRUE,
@@ -92,6 +92,8 @@ biocmask_quos <- function(
   )
 }
 
+#' @rdname biocmask_quos
+#' @export
 biocmask_enquos <- function(
   ...,
   .named = TRUE,
@@ -236,11 +238,15 @@ new_biocmask_quosure <- function(quo, ctx, trans = NULL, ...) {
   quo
 }
 
+#' @rdname biocmask_quos
+#' @export
 biocmask_quo <- function(quo, ctx, trans = NULL, ...) {
   quosure <- enquo(quo)
   new_biocmask_quosure(quosure, ctx = ctx, trans = trans, ...)
 }
 
+#' @rdname biocmask_quos
+#' @export
 biocmask_enquo <- function(quo, ctx, trans = NULL, ...) {
   frame <- parent.frame()
   expr <- substitute(enquo(quo))
