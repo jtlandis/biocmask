@@ -60,3 +60,7 @@ df_simple_grouped_mask <- function() {
   ) |>
     link_view_specs()
 }
+
+test_quos <- function(...) {
+  biocmask_enquos(..., .ctx = c("default", "metadata"))
+}

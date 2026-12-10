@@ -60,6 +60,7 @@ Collate:
     'class-S4-CompressedVectorList.R'
     'class-grouping.R'
     'class-replicated.R'
+    'context-utils.R'
     'data.R'
     'mask_env_top.R'
     'reexports-S4Vectors.R'

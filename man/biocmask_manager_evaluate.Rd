@@ -4,7 +4,7 @@
 \alias{biocmask_manager_evaluate}
 \title{helpful wrapper to evaluate quosures in a biocmask_manager object}
 \usage{
-biocmask_manager_evaluate(mask_manager, quos, env)
+biocmask_manager_evaluate(mask_manager, quos, env = rlang::caller_env())
 }
 \arguments{
 \item{mask_manager}{A biocmask_manager object}

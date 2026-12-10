@@ -153,9 +153,11 @@ biocmask_manager_evaluate <- function(
   mask_manager,
   quos,
   # nams,
-  env
+  env = rlang::caller_env()
 ) {
   .call <- caller_call()
+  poke_ctx_local("biocmask:::manager", mask_manager)
+  poke_ctx_local("biocmask:::caller_env", env)
   n_quo <- length(quos)
   ctxs <- map2(
     quos,
