@@ -55,7 +55,8 @@ S7::method(
   bioc_group_id,
   signature = class_s4_vec
 ) <- function(x, ...) {
-  as(BiocGenerics::match(x, BiocGenerics::unique(x)), "integer")
+  out <- as(BiocGenerics::match(x, BiocGenerics::unique(x)), "integer")
+  structure(out, n = max(out))
 }
 
 
