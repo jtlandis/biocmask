@@ -1,7 +1,3 @@
-#' @include vctrs-S4-chop.R
-#' @include vctrs-S4-unchop.R
-#' @include vctrs-S4-rep.R
-
 # `skip!` <- structure(list(), class = "skip")
 # skip <- function() {
 #   `skip!`
