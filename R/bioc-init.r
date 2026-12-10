@@ -18,12 +18,13 @@
 #'
 #' @param x the prototype object. typically unused
 #' @param size the size of the object to create
+#' @param na intialize with missing values (default TRUE)
 #' @param ... unused
 #' @export
 bioc_init <- S7::new_generic(
   "bioc_init",
   dispatch_args = "x",
-  function(x, size = 0L, ...) {
+  function(x, size = 0L, na = TRUE, ...) {
     # # this is very undesirable as we cannot assume x is a
     # # "vctrs_vctr" class, and S4 does not dispatch against S3
     # # subclasses
@@ -35,7 +36,7 @@ bioc_init <- S7::new_generic(
 S7::method(
   bioc_init,
   signature = S7::class_any
-) <- function(x, size = 0L, ...) {
+) <- function(x, size = 0L, na = TRUE, ...) {
   rlang::abort(
     sprintf(
       "No method to create <%s> of size %i",
@@ -45,128 +46,118 @@ S7::method(
   )
 }
 
-S7::method(
-  bioc_init,
-  signature = NULL
-) <- function(x, size = 0L, ...) {
-  NULL
-}
-
-S7::method(
-  bioc_init,
-  signature = S7::class_character
-) <- function(x, size = 0L, ...) {
-  character(size)
-}
-
-S7::method(
-  bioc_init,
-  signature = S7::class_double
-) <- function(x, size = 0L, ...) {
-  double(size)
-}
-
-S7::method(
-  bioc_init,
-  signature = S7::class_integer
-) <- function(x, size = 0L, ...) {
-  integer(size)
-}
-
-
-S7::method(
-  bioc_init,
-  signature = S7::class_logical
-) <- function(x, size = 0L, ...) {
-  logical(size)
-}
-
-S7::method(
-  bioc_init,
-  signature = S7::class_complex
-) <- function(x, size = 0L, ...) {
-  complex(size)
-}
-
-S7::method(
-  bioc_init,
-  signature = S7::class_list
-) <- function(x, size = 0L, ...) {
-  vector("list", size)
-}
-
-S7::method(
-  bioc_init,
-  signature = class_vctrs_vec
-) <- function(x, size = 0L, ...) {
-  obj <- bioc_init(vctrs::vec_proxy(x), size = size)
-  vctrs::vec_restore(obj, x)
-}
-
-attempt_s4_init <- function(x, size) {
-  # browser()
-  s4_class <- methods::getClass(class(x))
-  # just look at the first union...
-  while (methods::is(s4_class, "ClassUnionRepresentation")) {
-    s4_class <- base::Filter(\(x) x@distance == 1L, s4_class@subclasses)[[1]]
-  }
-  class_name <- s4_class@className
-  default_slots <- s4_class@slots
-  parallel <- S4Vectors::parallel_slot_names(x)
-  names(parallel) <- parallel
-
-  browser()
-  default_slots_cl <- lapply(default_slots, \(cl) {
-    cl <- methods::getClass(cl)
-    while (methods::is(cl, "ClassUnionRepresentation")) {
-      cl <- base::Filter(\(x) x@distance == 1L, cl@subclasses)[[1]]
-      if (methods::is(cl, "SClassExtension")) {
-        cl <- methods::getClass(cl@subClass)
-      }
-    }
-    cl
-  })
-  default_slots <- lapply(default_slots_cl, \(cl) {
-    if (methods::isVirtualClass(cl)) {
-      cl <- cl@subclasses[[1L]]
-      if (methods::is(cl, "SClassExtension")) {
-        cl <- methods::getClass(cl@subClass)
-      }
-    }
-    methods::new(cl)
-  })
-
-  parallel_slots <- lapply(default_slots[parallel], bioc_init, size = size)
-  default_slots <- default_slots[setdiff(names(default_slots), parallel)]
-  do.call(
-    methods::new,
-    c(
-      list(
-        Class = class_name
-      ),
-      parallel_slots,
-      default_slots
-    )
+s3_init_default <- function(data, size) {
+  switch(
+    typeof(data),
+    integer = integer(size),
+    double = double(size),
+    logical = logical(size),
+    character = character(size),
+    complex = complex(size),
+    raw = raw(size),
+    list = vector("list", size),
+    stop("Not a supported type")
   )
 }
 
 S7::method(
   bioc_init,
-  signature = class_s4_vec
-) <- function(x, size = 0L, ...) {
+  signature = class_vec |
+    class_vctrs_vec |
+    S7::class_factor |
+    S7::new_S3_class(c("ordered", "factor"))
+) <- function(x, size = 0L, na = TRUE, ...) {
+  data <- vctrs::vec_init(x = x, n = size)
+  if (!na) {
+    data <- s3_init_default(data, size = size) |>
+      vctrs::vec_restore(to = data)
+  }
+  data
+}
+
+S7::method(
+  bioc_init,
+  signature = class_vctrs_rcrd | class_df
+) <- function(x, size = 0L, na = TRUE, ...) {
+  data <- vctrs::vec_init(x = x, n = size)
+  if (!na) {
+    data <- lapply(
+      vctrs::vec_proxy(data),
+      s3_init_default,
+      size = size
+    ) |>
+      df0(nrows = size) |>
+      vctrs::vec_restore(to = data)
+  }
+  data
+}
+
+S7::method(
+  bioc_init,
+  signature = NULL
+) <- function(x, size = 0L, na = TRUE, ...) {
+  NULL
+}
+
+s4_init <- function(object, size = 0L, na = TRUE) {
+  s4_class <- methods::getClass(class(object))
+  if (s4_class@virtual) {
+    stop("Cannot init virtual class")
+  }
+  class_name <- s4_class@className
+  default_slots <- s4_class@slots
+  required_slots <- S4Vectors::parallel_slot_names(object)
+  required_slots <- default_slots[required_slots]
+  optional_slots <- default_slots[
+    !names(default_slots) %in% names(required_slots)
+  ]
+  # a cheaky solution is to just take the data
+  # on the provided object as a valid template
+  attrs <- lapply(names(default_slots), \(name) slot(object, name))
+  names(attrs) <- names(default_slots)
+  optional_slots <- attrs[names(optional_slots)]
+  required_slots <- map2(
+    required_slots,
+    attrs[names(required_slots)],
+    function(def, obj) {
+      bioc_init(obj, size = size, na = na)
+    }
+  )
+  do.call(
+    methods::new,
+    c(
+      list(Class = class_name),
+      required_slots,
+      optional_slots
+    )
+  )
+}
+
+try_s4_init <- function(object, size = 0L, na = TRUE) {
   tryCatch(
-    attempt_s4_init(x = x, size = size),
+    s4_init(object, size = size, na = na),
     error = function(cnd) {
-      failed_class <- paste0(class(x), collapse = "/")
+      failed_class <- paste0(class(object), collapse = "/")
+      if (na) {
+        # retry with na = FALSE
+        # if it succeeds, register fast path of no na method
+        res <- try_s4_init(object, size = size, na = FALSE)
+        S7::method(bioc_init, methods::getClass(failed_class)) <- .init_s4_no_na
+        return(res)
+      }
       rlang::abort(
         c(
           sprintf(
-            "failed to initialize object of class <%s> and size '%i'",
+            "Failed to initialize object of class <%s> and size '%i'",
             failed_class,
             size
           ),
           i = sprintf(
-            "consider creating a `bioc_init()` method for <%s>",
+            "consider registering a `bioc_init()` method for <%s>:",
+            failed_class
+          ),
+          i = sprintf(
+            "S7::method(biocmask::bioc_init, methods::getClass(\"%s\")) <- function(object, size = 0L, na = TRUE) {...}",
             failed_class
           )
         ),
@@ -179,68 +170,82 @@ S7::method(
 
 S7::method(
   bioc_init,
-  S7::class_factor
-) <- function(x, size = 0L, ...) {
-  f <- rep(NA_integer_, size)
-  levels(f) <- levels(x)
-  class(f) <- "factor"
-  f
+  signature = class_s4_vec
+) <- function(x, size = 0L, na = TRUE, ...) {
+  tryCatch(
+    s4_init(x = x, size = size),
+    error = function(cnd) {}
+  )
 }
 
 
-S7::method(
-  bioc_init,
-  S7::new_S3_class(c("ordered", "factor"))
-) <- function(x, size = 0L, ...) {
-  f <- rep(NA_integer_, size)
-  levels(f) <- levels(x)
-  class(f) <- c("ordered", "factor")
-  f
-}
+# S7::method(
+#   bioc_init,
+# ) <- function(x, size = 0L, ...) {
+#   f <- rep(NA_integer_, size)
+#   levels(f) <- levels(x)
+#   class(f) <- "factor"
+#   f
+# }
+#
+#
+# S7::method(
+#   bioc_init,
+#
+# ) <- function(x, size = 0L, ...) {
+#   f <- rep(NA_integer_, size)
+#   levels(f) <- levels(x)
+#   class(f) <- c("ordered", "factor")
+#   f
+# }
 
 S7::method(
   bioc_init,
   signature = class_Rle
-) <- function(x, size = 0L, ...) {
+) <- function(x, size = 0L, na = TRUE, ...) {
   out <- S4Vectors::Rle(
-    values = bioc_init(S4Vectors::runValue(x), size = size)
+    values = bioc_init(S4Vectors::runValue(x), size = size, na = na)
   )
-  bioc_init_mcols(to = out, from = x, size = size)
+  bioc_init_mcols(to = out, from = x, size = size, na = na)
 }
 
-S7::method(
-  bioc_init,
-  signature = class_df
-) <- function(x, size = 0L, ...) {
-  df <- vector("list", ncol(x))
-  names(df) <- names(x)
-  for (name in names(df)) {
-    df[[name]] <- bioc_init(x[[name]], size = size)
-  }
-  .rownames <- attr(x, "row.names")
-  attr(df, "row.names") <- if (
-    is.null(.rownames) ||
-      length(.rownames) != size
-  ) {
-    .set_row_names(size)
-  } else {
-    .rownames
-  }
-  class(df) <- "data.frame"
-  df
-}
+# S7::method(
+#   bioc_init,
+#   signature = class_df
+# ) <- function(x, size = 0L, ...) {
+#   df <- vector("list", ncol(x))
+#   names(df) <- names(x)
+#   for (name in names(df)) {
+#     df[[name]] <- bioc_init(x[[name]], size = size)
+#   }
+#   .rownames <- attr(x, "row.names")
+#   attr(df, "row.names") <- if (
+#     is.null(.rownames) ||
+#       length(.rownames) != size
+#   ) {
+#     .set_row_names(size)
+#   } else {
+#     .rownames
+#   }
+#   class(df) <- "data.frame"
+#   df
+# }
 
-bioc_init_mcols <- function(to, from, size) {
-  S4Vectors::mcols(to) <- bioc_init_DF(S4Vectors::mcols(from), size = size)
+bioc_init_mcols <- function(to, from, size, na = TRUE) {
+  S4Vectors::mcols(to) <- bioc_init_DF(
+    S4Vectors::mcols(from),
+    size = size,
+    na = na
+  )
   to
 }
 
-bioc_init_DF <- function(x, size = 0L, ...) {
+bioc_init_DF <- function(x, size = 0L, na = TRUE, ...) {
   n <- ncol(x)
   df <- vector("list", n)
   names(df) <- names(x)
   for (name in names(df)) {
-    df[[name]] <- bioc_init(x[[name]], size = size)
+    df[[name]] <- bioc_init(x[[name]], size = size, na = na)
   }
   .rownames <- rownames(x)
   .rownames <- if (length(.rownames) != size) {
@@ -261,3 +266,22 @@ S7::method(
   bioc_init,
   signature = class_DF
 ) <- bioc_init_DF
+
+
+.init_s4_no_na <- function(x, size = 0L, na = TRUE, ...) {
+  if (na) {
+    rlang::warn(
+      sprintf("Cannot initialize missing values for `%s` object", class(x))
+    )
+    na <- FALSE
+  }
+  s4_init(x, size = size, na = na)
+}
+
+S7::method(
+  bioc_init,
+  S7::new_union(
+    methods::getClass("IRanges", where = "IRanges"),
+    methods::getClass("IPos", where = "IRanges")
+  )
+) <- .init_s4_no_na

@@ -16,23 +16,6 @@ register_with_package <- function(pkg, fn) {
   invisible(NULL)
 }
 
-register_iranges_init <- function() {
-  S7::method(bioc_init, methods::getClass("IRanges", where = "IRanges")) <-
-    function(x, size = 0L, ...) {
-      out <- IRanges::IRanges(
-        start = integer(size),
-        width = integer(size)
-      )
-      bioc_init_mcols(to = out, from = x, size = size)
-    }
-  S7::method(bioc_init, methods::getClass("IPos", where = "IRanges")) <-
-    function(x, size = 0L, ...) {
-      out <- IRanges::IPos(
-        pos = integer(size)
-      )
-      bioc_init_mcols(to = out, from = x, size = size)
-    }
-}
 
 register_granges_init <- function() {
   S7::method(
