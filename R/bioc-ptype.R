@@ -65,3 +65,10 @@ S7::method(
 ) <- function(x, ...) {
   slice_DF(x, 0L, ...)
 }
+
+S7::method(
+  bioc_ptype,
+  signature = NULL
+) <- function(x, ...) {
+  NULL
+}
