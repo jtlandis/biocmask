@@ -193,7 +193,7 @@ biocmask <- R6::R6Class(
       private$init_current_group_info()
 
       private$.names <- setNames(nm = names(.data))
-      private$.ptype <- lapply(.data, vec_slice, i = 0L)
+      private$.ptype <- lapply(.data, bioc_slice, i = 0L)
       private$.env_size <- length(private$.names) + 20L
 
       private$init_foreign_data()
@@ -289,6 +289,8 @@ biocmask <- R6::R6Class(
       }
       eval_tidy(quo, data = mask, env = env)
     },
+    #' @description create a new rlang data mask
+    #' @param bottom some environment that is built from the biocmask heirarchy
     new_data_mask = function(bottom) {
       new_data_mask(bottom, top = private$.top_env)
     }
@@ -310,7 +312,7 @@ biocmask <- R6::R6Class(
     added = function() {
       private$.added
     },
-    #' @field reports if a binding was used in the mask
+    #' @field used reports if a binding was used in the mask
     used = function() {
       !rlang::env_binding_are_lazy(
         private$env_data_lazy
@@ -331,12 +333,12 @@ biocmask <- R6::R6Class(
           `biocmask:::ctx:::n_groups` = if (!.is_grouped) {
             1L
           } else {
-            vec_size(.indices)
+            bioc_size(.indices)
           },
           `biocmask:::group:::size` = if (.is_grouped) {
             lengths(.indices)
           } else if (l) {
-            vec_size(private$.data[[1]])
+            bioc_size(private$.data[[1]])
           } else {
             0L
           }
@@ -476,7 +478,7 @@ biocmask <- R6::R6Class(
       needs_unbind <- name %in% private$.names
       private$.names[name] <- name
       private$.added[name] <- name
-      private$.ptype[[name]] <- vec_slice(value[[1]], 0L)
+      private$.ptype[[name]] <- bioc_slice(value[[1]], 0L)
       invisible(needs_unbind)
     },
     .mask = NULL,
