@@ -123,11 +123,11 @@ S7::method(
     split(f = id) |>
     unname()
 
-  as_DF(
-    list(
-      key = bioc_slice(x, vapply(loc, `[`, 1L, 1L)),
-      loc = loc
-    )
+  DataFrame(
+    key = x |>
+      bioc_slice(vapply(loc, `[`, 1L, 1L)) |>
+      I(),
+    loc = I(loc)
   )
 }
 
