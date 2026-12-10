@@ -87,3 +87,111 @@ test_that("biocmask_manager can make simple masks", {
     "subscript out of bounds"
   )
 })
+
+
+test_that("biocmask_manager_evaluate will handle all quos", {
+  bm <- df_simple_mask()
+
+  quos <- biocmask_quos(
+    log_signal = log(signal),
+    metadata(timestamp = as.Date(0)),
+    .ctx = c("default", "metadata")
+  )
+
+  expect_no_error(
+    bm2 <- biocmask_manager_evaluate(
+      mask_manager = bm,
+      quos = quos,
+      env = rlang::current_env()
+    )
+  )
+
+  expect_identical(
+    bm2,
+    bm
+  )
+
+  expect_identical(
+    bm2$results(),
+    list(
+      default = list(
+        log_signal = log(df_simple$signal)
+      ),
+      metadata = list(
+        timestamp = as.Date(0)
+      )
+    )
+  )
+
+  bm <- df_simple_grouped_mask()
+
+  quos <- biocmask_quos(
+    log_signal = log(signal),
+    metadata(timestamp = as.Date(0)),
+    .ctx = c("default", "metadata")
+  )
+
+  expect_no_error(
+    bm2 <- biocmask_manager_evaluate(
+      mask_manager = bm,
+      quos = quos,
+      env = rlang::current_env()
+    )
+  )
+
+  expect_identical(
+    bm2,
+    bm
+  )
+
+  expect_identical(
+    bm2$results(),
+    list(
+      default = list(
+        log_signal = log(df_simple$signal)
+      ),
+      metadata = list(
+        timestamp = as.Date(0)
+      )
+    )
+  )
+})
+
+test_that("biocmask_manager_evaluate reports errors", {
+  bm <- df_simple_grouped_mask()
+
+  quos <- biocmask_quos(
+    log_signal = {
+      if (cur_group_id() == 2L) {
+        stop("forcing error in group 2")
+      }
+      log(signal)
+    },
+    metadata(timestamp = as.Date(0)),
+    .ctx = c("default", "metadata")
+  )
+
+  expect_error(
+    bm2 <- biocmask_manager_evaluate(
+      mask_manager = bm,
+      quos = quos,
+      env = rlang::current_env()
+    ),
+    "an error occured in group 2 of `default` context"
+  )
+
+  quos <- biocmask_quos(
+    log_signal = log(signal),
+    metadata(timestamp = stop("forcing error")),
+    .ctx = c("default", "metadata")
+  )
+
+  expect_error(
+    bm2 <- biocmask_manager_evaluate(
+      mask_manager = bm,
+      quos = quos,
+      env = rlang::current_env()
+    ),
+    "an error occured in group 1 of `metadata` context"
+  )
+})
