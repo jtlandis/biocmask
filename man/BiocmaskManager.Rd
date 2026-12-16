@@ -43,6 +43,7 @@ extended by.}
     \item \href{#method-biocmask_manager-link_ctx}{\code{biocmask_manager$link_ctx()}}
     \item \href{#method-biocmask_manager-along_ctx}{\code{biocmask_manager$along_ctx()}}
     \item \href{#method-biocmask_manager-eval}{\code{biocmask_manager$eval()}}
+    \item \href{#method-biocmask_manager-get_chops}{\code{biocmask_manager$get_chops()}}
     \item \href{#method-biocmask_manager-result}{\code{biocmask_manager$result()}}
     \item \href{#method-biocmask_manager-results}{\code{biocmask_manager$results()}}
     \item \href{#method-biocmask_manager-apply}{\code{biocmask_manager$apply()}}
@@ -114,7 +115,7 @@ view_spec object. Currently experimental and not working!
   eval an expression in the current context
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{biocmask_manager$eval(quo, env = caller_env())}
+    \preformatted{biocmask_manager$eval(quo, env = caller_env(), bind = TRUE)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -122,11 +123,40 @@ view_spec object. Currently experimental and not working!
     \describe{
       \item{\code{quo}}{a quosure or quoted expression}
       \item{\code{env}}{an environment}
+      \item{\code{bind}}{if \code{TRUE} (default) results are bound into the current
+context's mask. If \code{FALSE}, results are not bound and are instead
+returned, which is useful for verbs such as \code{filter()} and \code{slice()}
+whose results should not become new columns.}
     }
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
-    returns evaluated \code{quo} in the form of a chop
+    \code{self} invisibly when \code{bind = TRUE}, otherwise an
+IndexGrouping whose mcols hold the evaluated chops (see
+\code{\link[=bioc_resolve]{bioc_resolve()}}).
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-biocmask_manager-get_chops"></a>}}
+\if{latex}{\out{\hypertarget{method-biocmask_manager-get_chops}{}}}
+\subsection{\code{biocmask_manager$get_chops()}}{
+  retrieve chops of bound names from a context's mask
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask_manager$get_chops(names, ctx = self$ctx)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{names}}{character vector of names bound in the mask}
+      \item{\code{ctx}}{the context to retrieve from. Defaults to the current context}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    an IndexGrouping (see \code{\link[=bioc_resolve]{bioc_resolve()}})
   }
 }
 

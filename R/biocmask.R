@@ -148,12 +148,18 @@ get_biocmask_quo_ctx <- function(quo, index, env = rlang::caller_env()) {
 #' @param quos A list of quosures to evaluate
 #' @param ctxs A character vector of contexts for each quosure
 #' @param env The environment in which to evaluate the quosures
+#' @param bind if `TRUE` (default), results are bound into their context's
+#' mask. If `FALSE`, results are not bound and are returned instead.
+#' @return `mask_manager` invisibly when `bind = TRUE`. Otherwise a named list,
+#' one element per context evaluated, of IndexGrouping objects holding the
+#' unbound chops (see [bioc_resolve()] and [chops_to_loc()]).
 #' @export
 biocmask_manager_evaluate <- function(
   mask_manager,
   quos,
   # nams,
-  env = rlang::caller_env()
+  env = rlang::caller_env(),
+  bind = TRUE
 ) {
   .call <- caller_call()
   poke_ctx_local("biocmask:::manager", mask_manager)
@@ -165,13 +171,21 @@ biocmask_manager_evaluate <- function(
     get_biocmask_quo_ctx,
     env = env
   )
+  unbound <- list()
   try_fetch(
     {
       for (i in seq_len(n_quo)) {
         quo <- quos[[i]]
         # nm <- nams[i]
-        mask_manager$ctx <- ctxs[[i]]
-        mask_manager$eval(quo, env = env)
+        ctx <- ctxs[[i]]
+        mask_manager$ctx <- ctx
+        out <- mask_manager$eval(quo, env = env, bind = bind)
+        if (!bind) {
+          unbound[[ctx]] <- c(
+            unbound[[ctx]],
+            S4Vectors::mcols(out, use.names = FALSE)@listData
+          )
+        }
       }
     },
     error = function(cnd) {
@@ -189,7 +203,15 @@ biocmask_manager_evaluate <- function(
       )
     }
   )
-  invisible(mask_manager)
+  if (bind) {
+    return(invisible(mask_manager))
+  }
+  masks <- mask_manager$masks
+  Map(
+    function(chops, ctx) masks[[ctx]]$new_chops(chops),
+    unbound,
+    names(unbound)
+  )
 }
 
 #' Get a biocmask R6 object

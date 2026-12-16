@@ -81,11 +81,18 @@ biocmask_manager <- R6::R6Class(
     #' eval an expression in the current context
     #' @param quo a quosure or quoted expression
     #' @param env an environment
-    #' @return returns evaluated `quo` in the form of a chop
-    eval = function(quo, env = caller_env()) {
+    #' @param bind if `TRUE` (default) results are bound into the current
+    #' context's mask. If `FALSE`, results are not bound and are instead
+    #' returned, which is useful for verbs such as `filter()` and `slice()`
+    #' whose results should not become new columns.
+    #' @return `self` invisibly when `bind = TRUE`, otherwise an
+    #' IndexGrouping whose mcols hold the evaluated chops (see
+    #' [bioc_resolve()]).
+    eval = function(quo, env = caller_env(), bind = TRUE) {
       mask <- private$.masks[[private$.ctx_env[["biocmask:::ctx"]]]]
       # expand across into more biocmask_quos
       quos <- expand_across(quo, mask = self, error_call = caller_call())
+      unbound <- vector("list", length(quos))
       for (k in seq_along(quos)) {
         quo <- quos[[k]]
         quo_data <- attr(quo, "biocmask:::data") %||% abort_invalid_quo()
@@ -101,9 +108,26 @@ biocmask_manager <- R6::R6Class(
         } else {
           as_label(quo_get_expr(quo))
         }
-        mask$bind(name = name, value = chop_out)
+        if (bind) {
+          mask$bind(name = name, value = chop_out)
+        } else {
+          unbound[[k]] <- chop_out
+          names(unbound)[k] <- name
+        }
       }
-      invisible(self)
+      if (bind) {
+        invisible(self)
+      } else {
+        mask$new_chops(unbound)
+      }
+    },
+    #' @description
+    #' retrieve chops of bound names from a context's mask
+    #' @param names character vector of names bound in the mask
+    #' @param ctx the context to retrieve from. Defaults to the current context
+    #' @return an IndexGrouping (see [bioc_resolve()])
+    get_chops = function(names, ctx = self$ctx) {
+      private$.masks[[ctx]]$get_chops(names)
     },
     #' @description
     #' collections the envaluated result of a given name

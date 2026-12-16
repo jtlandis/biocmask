@@ -246,21 +246,38 @@ biocmask <- R6::R6Class(
     get_chop = function(name) {
       private$env_data_chop[[name]]
     },
+    #' @param names a character vector of names to retrieve
+    #' @returns an IndexGrouping where data is in S4Vectors::mcols
+    get_chops = function(names) {
+      chop_env <- private$env_data_chop
+      names <- rlang::set_names(names)
+      self$new_chops(lapply(names, \(name) chop_env[[name]]))
+    },
+    #' @description
+    #' wraps a named list of chops (each a list with one element per group)
+    #' in an IndexGrouping carrying this mask's group indices. Ungrouped masks
+    #' report a single group covering every row.
+    #' @param chops a named list of chops
+    #' @returns an IndexGrouping where data is in S4Vectors::mcols
+    new_chops = function(chops) {
+      ctx_env <- private$env_current_group_info
+      indices <- ctx_env[[".indices"]]
+      if (is.null(indices)) {
+        indices <- list(seq_len(ctx_env[["biocmask:::group:::size"]]))
+      }
+      new(
+        "IndexGrouping",
+        indices = indices,
+        elementMetadata = new_DF(
+          .data = chops,
+          nrows = ctx_env[["biocmask:::ctx:::n_groups"]]
+        )
+      )
+    },
     #' @param name name of binding to retrieve and unchop
     unchop = function(name) {
       data <- self$get_chop(name)
-      if (is.null(data)) {
-        return(NULL)
-      }
-      if (is.null(private$.indices)) {
-        .subset2(data, 1L)
-      } else {
-        bioc_unchop(
-          x = data,
-          ptype = private$.ptype[[name]],
-          indices = private$.indices
-        )
-      }
+      private$unchop_impl(data, name)
     },
     #' @description
     #' finds all newly added values and returns an unchopped result
@@ -269,6 +286,29 @@ biocmask <- R6::R6Class(
       added <- private$.added
       names(added) <- added
       lapply(added, self$unchop)
+    },
+    #' @description
+    #' retrieve data by name, unchopping newly added results and returning
+    #' original data as is. Names not in the mask are dropped.
+    #' @param names a character vector of names to retrieve
+    #' @return a named list
+    pull = function(names) {
+      valid <- names %in% self$names
+      names <- names[valid]
+      names(names) <- names
+      out <- vector("list", length(names))
+      names(out) <- names
+      get_as_is <- !names %in% self$added
+      out[get_as_is] <- lapply(
+        names[get_as_is],
+        \(name, .data) .data[[name]],
+        .data = private$.data
+      )
+      out[!get_as_is] <- lapply(
+        names[!get_as_is],
+        self$unchop
+      )
+      out
     },
     #' @description
     #' evaluates a quoted expression within a new datamask
@@ -456,6 +496,20 @@ biocmask <- R6::R6Class(
           # name <- enexpr(name)
           expr(bioc_chop(!!name, indices = .indices))
         }
+      }
+    },
+    unchop_impl = function(data, name = NULL) {
+      if (is.null(data)) {
+        return(NULL)
+      }
+      if (is.null(private$.indices)) {
+        .subset2(data, 1L)
+      } else {
+        bioc_unchop(
+          x = data,
+          ptype = private$.ptype[[name]],
+          indices = private$.indices
+        )
       }
     },
     # function to chop data

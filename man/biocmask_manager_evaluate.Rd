@@ -4,7 +4,12 @@
 \alias{biocmask_manager_evaluate}
 \title{helpful wrapper to evaluate quosures in a biocmask_manager object}
 \usage{
-biocmask_manager_evaluate(mask_manager, quos, env = rlang::caller_env())
+biocmask_manager_evaluate(
+  mask_manager,
+  quos,
+  env = rlang::caller_env(),
+  bind = TRUE
+)
 }
 \arguments{
 \item{mask_manager}{A biocmask_manager object}
@@ -13,7 +18,15 @@ biocmask_manager_evaluate(mask_manager, quos, env = rlang::caller_env())
 
 \item{env}{The environment in which to evaluate the quosures}
 
+\item{bind}{if \code{TRUE} (default), results are bound into their context's
+mask. If \code{FALSE}, results are not bound and are returned instead.}
+
 \item{ctxs}{A character vector of contexts for each quosure}
+}
+\value{
+\code{mask_manager} invisibly when \code{bind = TRUE}. Otherwise a named list,
+one element per context evaluated, of IndexGrouping objects holding the
+unbound chops (see \code{\link[=bioc_resolve]{bioc_resolve()}} and \code{\link[=chops_to_loc]{chops_to_loc()}}).
 }
 \description{
 helpful wrapper to evaluate quosures in a biocmask_manager object

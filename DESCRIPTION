@@ -1,4 +1,4 @@
-Package: biocmask
+ÔPackage: biocmask
 Title: Data masks utilities for S4 objects using S7 functions inspired by vctrs and rlang.
 Version: 0.99.22
 Authors@R: c(

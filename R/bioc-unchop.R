@@ -50,7 +50,7 @@ S7::method(
 ) <- function(x, ptype, ..., indices = NULL) {
   unlistData <- x@unlistData
   if (!is.null(indices)) {
-    indices <- vctrs::bioc_unchop(indices)
+    indices <- vctrs::list_unchop(indices)
     unlistData <- bioc_slice(unlistData, order(indices))
   }
   unlistData
@@ -76,7 +76,7 @@ S7::method(
   bioc_unchop,
   list(x = S7::class_list, ptype = S7::class_any)
 ) <- function(x, ptype, ..., indices = NULL) {
-  vctrs::bioc_unchop(x, indices = indices, ptype = ptype)
+  vctrs::list_unchop(x, indices = indices, ptype = ptype)
 }
 
 S7::method(

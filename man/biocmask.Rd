@@ -66,8 +66,11 @@ foreign bindings}
     \item \href{#method-biocmask-on_bind}{\code{biocmask$on_bind()}}
     \item \href{#method-biocmask-bind}{\code{biocmask$bind()}}
     \item \href{#method-biocmask-get_chop}{\code{biocmask$get_chop()}}
+    \item \href{#method-biocmask-get_chops}{\code{biocmask$get_chops()}}
+    \item \href{#method-biocmask-new_chops}{\code{biocmask$new_chops()}}
     \item \href{#method-biocmask-unchop}{\code{biocmask$unchop()}}
     \item \href{#method-biocmask-results}{\code{biocmask$results()}}
+    \item \href{#method-biocmask-pull}{\code{biocmask$pull()}}
     \item \href{#method-biocmask-eval}{\code{biocmask$eval()}}
     \item \href{#method-biocmask-new_data_mask}{\code{biocmask$new_data_mask()}}
   }
@@ -160,6 +163,51 @@ to this mask. Mainly used to inform other masks of new values
 }
 
 \if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-biocmask-get_chops"></a>}}
+\if{latex}{\out{\hypertarget{method-biocmask-get_chops}{}}}
+\subsection{\code{biocmask$get_chops()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$get_chops(names)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{names}}{a character vector of names to retrieve}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    an IndexGrouping where data is in S4Vectors::mcols
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-biocmask-new_chops"></a>}}
+\if{latex}{\out{\hypertarget{method-biocmask-new_chops}{}}}
+\subsection{\code{biocmask$new_chops()}}{
+  wraps a named list of chops (each a list with one element per group)
+in an IndexGrouping carrying this mask's group indices. Ungrouped masks
+report a single group covering every row.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$new_chops(chops)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{chops}}{a named list of chops}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    an IndexGrouping where data is in S4Vectors::mcols
+  }
+}
+
+\if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-biocmask-unchop"></a>}}
 \if{latex}{\out{\hypertarget{method-biocmask-unchop}{}}}
 \subsection{\code{biocmask$unchop()}}{
@@ -189,6 +237,29 @@ to this mask. Mainly used to inform other masks of new values
   }
   \subsection{Returns}{
     named list of evaluated expression, unchopped
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-biocmask-pull"></a>}}
+\if{latex}{\out{\hypertarget{method-biocmask-pull}{}}}
+\subsection{\code{biocmask$pull()}}{
+  retrieve data by name, unchopping newly added results and returning
+original data as is. Names not in the mask are dropped.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{biocmask$pull(names)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{names}}{a character vector of names to retrieve}
+    }
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    a named list
   }
 }
 
