@@ -67,3 +67,24 @@ test_that("IndexGrouping show method", {
     "IndexGrouping with 1 groups and 0 keys"
   )
 })
+
+test_that("expand.grid accepts NULL to mark ungrouped dimensions", {
+  r <- as_index_grouping(c("a", "b", "a"))
+  c2 <- as_index_grouping(c("x", "y"))
+  both <- expand.grid(rows = r, cols = c2)
+  expect_s4_class(both, "IndexGrouping")
+  expect_length(both, 4L)
+
+  one <- expand.grid(rows = r, cols = NULL)
+  expect_s4_class(one, "IndexGrouping")
+  expect_length(one, 2L)
+  expect_identical(names(one@indices), "rows")
+  expect_identical(one@indices@nDims, 2L)
+
+  # calls without any IndexGrouping keep base behaviour
+  expect_identical(expand.grid(NULL, NULL), base::expand.grid(NULL, NULL))
+  expect_identical(
+    expand.grid(x = 1:2, y = c("a", "b")),
+    base::expand.grid(x = 1:2, y = c("a", "b"))
+  )
+})

@@ -212,22 +212,29 @@ recycle_chop <- function(chop, expected, name, call) {
   if (any(not_eq <- sizes != expected)) {
     w <- which(not_eq)
     if (any(not_one <- sizes[w] != 1L)) {
-      w <- w[not_one]
-      cli::cli_abort(
-        sprintf(
-          "%s must be size %i or 1 in group %i, not %i",
-          name,
-          expected[w],
-          w,
-          sizes[w]
-        ),
-        call = call,
-        class = "biocmask_resolve_error"
-      )
+      abort_recycle_chop(chop, w[not_one], expected, sizes, name, call)
     }
     chop[w] <- map2(chop[w], expected[w], bioc_recycle)
   }
   chop
+}
+
+# reports the first offending group, and how many others failed
+abort_recycle_chop <- function(chop, bad, expected, sizes, name, call) {
+  g <- bad[1L]
+  exp_g <- expected[g]
+  msg <- if (is.null(.subset2(chop, g))) {
+    "{.code {name}} returned NULL in group {g} but not in every group."
+  } else if (exp_g == 1L) {
+    "{.code {name}} must be size 1 in group {g}, not {sizes[g]}."
+  } else {
+    "{.code {name}} must be size {exp_g} or 1 in group {g}, not {sizes[g]}."
+  }
+  n_other <- length(bad) - 1L
+  if (n_other > 0L) {
+    msg <- c(msg, i = "{n_other} other group{?s} also failed.")
+  }
+  cli::cli_abort(msg, call = call, class = "biocmask_resolve_error")
 }
 
 sizes_to_indices <- function(sizes) {

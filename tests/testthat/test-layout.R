@@ -90,7 +90,12 @@ counts <- matrix(1:12, nrow = 4, ncol = 3)
 grid <- grid_layout(rows = list(c(1L, 3L), c(2L, 4L)), cols = list(1:3))
 
 grid_mask <- function() {
-  m <- biocmask$new(list(counts = counts), .indices = grid)
+  grouping <- new(
+    "IndexGrouping",
+    indices = grid,
+    elementMetadata = S4Vectors::DataFrame(row_group = c("odd", "even"))
+  )
+  m <- biocmask$new(list(counts = counts), .indices = grouping)
   bm <- biocmask_manager$new(counts, .masks = list(assays = m))
   list(mask = m, manager = bm)
 }

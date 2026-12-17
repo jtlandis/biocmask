@@ -7,6 +7,7 @@ ig <- function(..., indices) {
 }
 
 grp_ind <- list(c(1L, 3L, 5L, 7L), c(2L, 4L, 6L, 8L))
+grp <- IndexGrouping(id = 1:2, indices = grp_ind)
 
 eval_into <- function(m, ...) {
   bm <- biocmask_manager$new(df_simple, .masks = list(default = m))
@@ -26,6 +27,13 @@ test_that("bioc_resolve('group') recycles and keeps input indices", {
 test_that("bioc_resolve('group') errors on size mismatch", {
   x <- ig(a = list(1:2, 1:2), indices = list(1:2, 3:5))
   expect_error(bioc_resolve(x, "group"), class = "biocmask_resolve_error")
+  many <- ig(a = list(1:2, 1:2, 1:2), indices = list(1:3, 4:6, 7:9))
+  expect_error(bioc_resolve(many, "group"), "size 3 or 1 in group 1")
+  expect_error(bioc_resolve(many, "group"), "2 other groups also failed")
+  expect_error(
+    bioc_resolve(ig(a = list(1:2), indices = list(1L)), 1L),
+    "must be size 1 in group 1, not 2"
+  )
 })
 
 test_that("bioc_resolve with integer size gives consecutive output indices", {
@@ -150,7 +158,7 @@ test_that("get_chops names columns and normalises ungrouped indices", {
 })
 
 test_that("biocmask_modify reconstructs a mutate in original order", {
-  m <- biocmask$new(df_simple, .indices = grp_ind)
+  m <- biocmask$new(df_simple, .indices = grp)
   eval_into(m, centered = signal - mean(signal), signal = NULL)
   out <- biocmask_modify(df_simple, m)
   expect_s4_class(out, "DFrame")
@@ -161,28 +169,28 @@ test_that("biocmask_modify reconstructs a mutate in original order", {
 })
 
 test_that("biocmask_subset reconstructs filter and slice", {
-  m <- biocmask$new(df_simple, .indices = grp_ind)
+  m <- biocmask$new(df_simple, .indices = grp)
   eval_into(m, keep = signal > mean(signal))
   out <- biocmask_subset(df_simple, m, "keep")
   expect_identical(rownames(out), c("row_3", "row_4", "row_5", "row_8"))
 
-  m <- biocmask$new(df_simple, .indices = grp_ind)
+  m <- biocmask$new(df_simple, .indices = grp)
   eval_into(m, i = n())
   out <- biocmask_subset(df_simple, m, "i", type = "integer")
   expect_identical(rownames(out), c("row_7", "row_8"))
 })
 
 test_that("biocmask_construct reconstructs summarise and reframe", {
-  m <- biocmask$new(df_simple, .indices = grp_ind)
+  m <- biocmask$new(df_simple, .indices = grp)
   eval_into(m, total = sum(signal))
-  keys <- S4Vectors::DataFrame(id = 1:2)
-  out <- biocmask_construct(df_simple, m, keys = keys)
+  out <- biocmask_construct(df_simple, m)
+  expect_identical(names(out), c("id", "total"))
   expect_identical(out$id, 1:2)
   expect_identical(out$total, c(14L + 80L + 92L + 58L, 51L + 90L + 24L + 93L))
 
-  m <- biocmask$new(df_simple, .indices = grp_ind)
+  m <- biocmask$new(df_simple, .indices = grp)
   eval_into(m, r = range(signal))
-  out <- biocmask_construct(df_simple, m, size = "common", keys = keys)
+  out <- biocmask_construct(df_simple, m, size = "common")
   expect_identical(out$id, c(1L, 1L, 2L, 2L))
   expect_identical(out$r, c(14L, 92L, 24L, 93L))
 
@@ -190,6 +198,44 @@ test_that("biocmask_construct reconstructs summarise and reframe", {
     biocmask_construct(df_simple, m, size = 1L),
     class = "biocmask_resolve_error"
   )
+})
+
+test_that("biocmask_construct keys = TRUE/FALSE and name clashes", {
+  m <- biocmask$new(df_simple, .indices = grp)
+  eval_into(m, total = sum(signal))
+  expect_identical(names(biocmask_construct(df_simple, m, keys = FALSE)), "total")
+  expect_error(biocmask_construct(df_simple, m, keys = NULL), "TRUE` or `FALSE")
+
+  # a requested binding with a key's name replaces the key
+  m <- biocmask$new(df_simple, .indices = grp)
+  eval_into(m, id = cur_group_id() * 10L, total = sum(signal))
+  out <- biocmask_construct(df_simple, m)
+  expect_identical(names(out), c("id", "total"))
+  expect_identical(out$id, c(10L, 20L))
+
+  # ungrouped masks have no keys and a single group
+  m <- biocmask$new(df_simple)
+  eval_into(m, total = sum(signal))
+  out <- biocmask_construct(df_simple, m)
+  expect_identical(names(out), "total")
+  expect_identical(out$total, sum(df_simple$signal))
+})
+
+test_that("masks require an IndexGrouping and expose its keys", {
+  expect_error(
+    biocmask$new(df_simple, .indices = grp_ind),
+    class = "rlang_error",
+    regexp = "IndexGrouping"
+  )
+  m <- biocmask$new(df_simple, .indices = grp)
+  expect_identical(m$group_keys, S4Vectors::mcols(grp))
+  info <- m$environments@env_current_group_info
+  expect_identical(info[["biocmask:::group:::keys"]], S4Vectors::mcols(grp))
+  # the layout, not the IndexGrouping, is used for chopping
+  expect_identical(info[[".indices"]], grp_ind)
+
+  ungrouped <- biocmask$new(df_simple)
+  expect_identical(dim(ungrouped$group_keys), c(1L, 0L))
 })
 
 test_that("manager eval with bind = FALSE returns unbound chops", {

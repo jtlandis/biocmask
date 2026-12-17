@@ -54,7 +54,7 @@ test_that("biocmask_manager can make simple masks", {
   expect_no_error(
     mask <- new_biocmask(
       df_simple,
-      as_index_grouping(df_simple$condition) |> as.list()
+      as_index_grouping(df_simple$condition)
     )
   )
   # non-API - be warned!
