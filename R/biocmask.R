@@ -221,15 +221,16 @@ biocmask_manager_evaluate <- function(
 #' the environment heirarchy.
 #'
 #' @param .data the data to be masked
-#' @param indices a list of integer vectors for each group
+#' @param indices `NULL` for ungrouped data, otherwise an `IndexGrouping`
+#' whose `@indices` describe the groups and whose `mcols()` are the group keys.
+#' See `as_index_grouping()`.
 #' @param bottom,top `bottom` and `top` are expected to be the environments for
 #' this datamask. The biocmask R6 object will construct a new bottom
 #' environment from "bottom" internally for [rlang::new_data_mask]. `top` is
 #' required to be the parent of bottom and top should be an environment that
 #' you own. The rlang package's tidy evaluation engine will modify the parent
 #' of `top`. See [rlang::new_data_mask] for more details.
-#' environment that you own.
-#' @param top the top environment for this mask
+#' @param ... unused
 #'
 #' @return some R6 object inheriting from biocmask
 #' @export

@@ -66,6 +66,7 @@ export(new_view_spec)
 export(unreplicate)
 exportClasses(Replicated)
 exportMethods(coerce)
+exportMethods(expand.grid)
 exportMethods(parallel_slot_names)
 import(rlang)
 importFrom(S4Vectors,
@@ -73,6 +74,7 @@ importFrom(S4Vectors,
   "metadata<-",
   DataFrame,
   I,
+  expand.grid,
   mcols,
   metadata,
   parallel_slot_names,

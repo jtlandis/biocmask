@@ -128,6 +128,105 @@ setMethod(
   grep(pattern, names(S4Vectors::mcols(x, use.names = FALSE)), value = TRUE)
 }
 
+setClass(
+  "GridLayout",
+  contains = "DFrame",
+  slots = c(nDims = "integer"),
+  prototype = list(nDims = 0L)
+)
+
+new_grid_layout <- function(...) {
+  names <- dot_names(...)
+  ndim <- ...length()
+  keep <- logical(ndim)
+  out <- vector("list", ndim)
+  is_empty <- TRUE
+  cur_size <- 1L
+  for (i in seq_len(...length())) {
+    expr <- substitute(!missing(arg), list(arg = as.name(sprintf("..%i", i))))
+    if (eval(expr)) {
+      val <- ...elt(i)
+      if (is.null(val)) {
+        next
+      }
+      val_size <- bioc_size(val)
+      if (!is_empty) {
+        out[keep] <- lapply(out[keep], Replicated, times = val_size)
+        val <- Replicated(val, times = cur_size, each = TRUE)
+      }
+      cur_size <- cur_size * val_size
+      out[[i]] <- val
+      keep[i] <- TRUE
+      is_empty <- FALSE
+    }
+  }
+  whichDim <- which(keep)
+  if (length(whichDim) == 0L) {
+    cur_size <- 0L
+  }
+  names <- names[whichDim]
+  unnamed <- which(names == "")
+  names[unnamed] <- sprintf("Dim%i", whichDim[unnamed])
+  out <- out[whichDim]
+  names(out) <- names
+  new(
+    "GridLayout",
+    listData = out,
+    elementMetadata = DataFrame(whichDim = whichDim),
+    nrows = cur_size,
+    nDims = ndim
+  )
+}
+
+
+dot_names <- function(...) {
+  names <- ...names()
+  if (is.null(names)) {
+    names <- character(...length())
+  }
+  names
+}
+
+# allows `NULL` to mark an ungrouped dimension in `expand.grid()`. S4
+# dispatch on `...` requires every argument to extend the signature class.
+setClassUnion("IndexGrouping_OR_NULL", c("IndexGrouping", "NULL"))
+
+expand_grid_index_grouping <- function(
+  ...,
+  KEEP.OUT.ATTRS = TRUE,
+  stringsAsFactors = TRUE
+) {
+  # all-NULL calls dispatch here too; keep base behavior for them
+  if (!any(vapply(list(...), methods::is, logical(1), "IndexGrouping"))) {
+    return(base::expand.grid(
+      ...,
+      KEEP.OUT.ATTRS = KEEP.OUT.ATTRS,
+      stringsAsFactors = stringsAsFactors
+    ))
+  }
+  grid <- new_grid_layout(...)
+  mcols <- lapply(grid, function(data) {
+    unreplicate(data, TRUE) <- mcols(unreplicate(data, TRUE))
+    I(data)
+  }) |>
+    DataFrame()
+  grid@listData <- lapply(grid, function(data) {
+    unreplicate(data, TRUE) <- unreplicate(data, TRUE)@indices
+    data
+  })
+  new(
+    "IndexGrouping",
+    indices = grid,
+    elementMetadata = mcols
+  )
+}
+
+# Both registrations are needed: with only the union, calls where every
+# argument is an IndexGrouping select S4Vectors' closer "Vector" method.
+#' @exportMethod expand.grid
+setMethod("expand.grid", "IndexGrouping", expand_grid_index_grouping)
+setMethod("expand.grid", "IndexGrouping_OR_NULL", expand_grid_index_grouping)
+
 # setMethod(
 #   S4Vectors::extractROWS,
 #   c("IndexGrouping", "ANY"),

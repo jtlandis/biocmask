@@ -176,7 +176,10 @@ biocmask <- R6::R6Class(
     #' `.indices`, and environments are built from `.env`
     #'
     #' @param .data a named list like object to create a mask
-    #' @param .indices the indices that will be used to chop `.data`
+    #' @param .indices `NULL` for ungrouped data, otherwise an
+    #' `IndexGrouping`. Its `@indices` slot is the layout used to chop
+    #' `.data` (see ?`biocmask-layout`) and its `mcols()` are the group keys,
+    #' one row per group.
     #' @param .env_bot an environment that the resulting mask will be built
     #' from.
     #' @param .env_top an environment that `.env_bot` inherits from
@@ -189,7 +192,7 @@ biocmask <- R6::R6Class(
       private$.bot_env <- .env_bot
       private$.top_env <- .env_top
       private$.data <- .data
-      private$.indices <- .indices
+      private$process_indices(.indices)
       private$init_current_group_info()
 
       private$.names <- setNames(nm = names(.data))
@@ -345,6 +348,11 @@ biocmask <- R6::R6Class(
     ptype = function() {
       private$.ptype
     },
+    #' @field group_keys a DataFrame of group keys, one row per group.
+    #' Ungrouped masks have a single group and zero key columns.
+    group_keys = function() {
+      private$.group_keys
+    },
     #' @field added newly added names to the mask
     added = function() {
       private$.added
@@ -357,6 +365,27 @@ biocmask <- R6::R6Class(
     }
   ),
   private = list(
+    # validates `.indices` and splits it into the layout (`.indices`) and the
+    # group keys (`.group_keys`)
+    process_indices = function(.indices, call = rlang::caller_env()) {
+      if (is.null(.indices)) {
+        private$.indices <- NULL
+        private$.group_keys <- S4Vectors::make_zero_col_DFrame(1L)
+        return(invisible(self))
+      }
+      if (!methods::is(.indices, "IndexGrouping")) {
+        cli::cli_abort(
+          c(
+            "{.arg .indices} must be NULL or an {.cls IndexGrouping}, not {.obj_type_friendly {(.indices)}}.",
+            i = "Use {.fn IndexGrouping} or {.fn as_index_grouping} to create one."
+          ),
+          call = call
+        )
+      }
+      private$.indices <- .indices@indices
+      private$.group_keys <- S4Vectors::mcols(.indices, use.names = FALSE)
+      invisible(self)
+    },
     init_current_group_info = function() {
       l <- length(private$.data)
       .indices <- private$.indices
@@ -366,6 +395,7 @@ biocmask <- R6::R6Class(
         list(
           .indices = .indices,
           .is_grouped = .is_grouped,
+          `biocmask:::group:::keys` = private$.group_keys,
           `biocmask:::ctx:::group_id` = 1L,
           `biocmask:::ctx:::n_groups` = if (!.is_grouped) {
             1L
@@ -541,8 +571,11 @@ biocmask <- R6::R6Class(
     .on_bind = list(),
     # data input
     .data = NULL,
-    # list of indices
+    # layout of the groups, i.e. `@indices` of the IndexGrouping passed in.
+    # NULL when ungrouped
     .indices = NULL,
+    # group keys, i.e. `mcols()` of the IndexGrouping passed in
+    .group_keys = NULL,
     # type of grouping, "none", "group"
     .grouped = NULL,
     .ngroups = NULL,

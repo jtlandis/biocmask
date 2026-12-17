@@ -438,8 +438,10 @@ S7::method(bioc_construct, class_DF) <- function(
 #' `names` in `mask`.
 #' @param type,order passed to [chops_to_loc()]
 #' @param size the size contract passed to [bioc_resolve()]
-#' @param keys optional group keys with one row per group, which are expanded
-#' to the output size and prepended.
+#' @param keys if `TRUE` (default), the mask's group keys
+#' (`mask$group_keys`) are expanded to the output size and prepended to the
+#' results. Keys sharing a name with one of `names` are omitted, since that
+#' name was explicitly requested as a new binding.
 #' @param call the execution environment for error reporting
 #' @name biocmask-reconstruct
 NULL
@@ -481,17 +483,23 @@ biocmask_construct <- function(
   mask,
   names = mask$added,
   size = 1L,
-  keys = NULL,
+  keys = TRUE,
   call = rlang::caller_env()
 ) {
+  if (!rlang::is_bool(keys)) {
+    cli::cli_abort("{.arg keys} must be `TRUE` or `FALSE`.", call = call)
+  }
   resolved <- bioc_resolve(mask$get_chops(names), size = size, call = call)
   values <- bioc_columns(resolved, mask$ptype)
-  if (!is.null(keys)) {
+  key_cols <- NULL
+  if (keys) {
+    key_cols <- as_column_list(mask$group_keys)
+    key_cols <- key_cols[!names(key_cols) %in% names]
     rows <- rep(
       seq_len(bioc_size(resolved@indices)),
       layout_group_sizes(resolved@indices)
     )
-    keys <- lapply(as_column_list(keys), bioc_slice, i = rows)
+    key_cols <- lapply(key_cols, bioc_slice, i = rows)
   }
-  bioc_construct(into, values, keys = keys)
+  bioc_construct(into, values, keys = key_cols)
 }

@@ -24,7 +24,7 @@ biocmask_construct(
   mask,
   names = mask$added,
   size = 1L,
-  keys = NULL,
+  keys = TRUE,
   call = rlang::caller_env()
 )
 }
@@ -46,8 +46,10 @@ e.g. from \code{biocmask_manager$eval(bind = FALSE)}. Defaults to the chops of
 
 \item{size}{the size contract passed to \code{\link[=bioc_resolve]{bioc_resolve()}}}
 
-\item{keys}{optional group keys with one row per group, which are expanded
-to the output size and prepended.}
+\item{keys}{if \code{TRUE} (default), the mask's group keys
+(\code{mask$group_keys}) are expanded to the output size and prepended to the
+results. Keys sharing a name with one of \code{names} are omitted, since that
+name was explicitly requested as a new binding.}
 }
 \description{
 Thin helpers composing \code{\link[=bioc_resolve]{bioc_resolve()}}, \code{\link[=bioc_columns]{bioc_columns()}},

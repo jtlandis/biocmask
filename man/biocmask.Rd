@@ -50,6 +50,9 @@ mask$eval(quote(Sepal.Width))
 
     \item{\code{ptype}}{get zero-length slices of underlying data}
 
+    \item{\code{group_keys}}{a DataFrame of group keys, one row per group.
+Ungrouped masks have a single group and zero key columns.}
+
     \item{\code{added}}{newly added names to the mask}
 
     \item{\code{used}}{reports if a binding was used in the mask
@@ -95,7 +98,10 @@ foreign bindings}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{.data}}{a named list like object to create a mask}
-      \item{\code{.indices}}{the indices that will be used to chop \code{.data}}
+      \item{\code{.indices}}{\code{NULL} for ungrouped data, otherwise an
+\code{IndexGrouping}. Its \verb{@indices} slot is the layout used to chop
+\code{.data} (see ?\code{biocmask-layout}) and its \code{mcols()} are the group keys,
+one row per group.}
       \item{\code{.env_bot}}{an environment that the resulting mask will be built
 from.}
       \item{\code{.env_top}}{an environment that \code{.env_bot} inherits from}

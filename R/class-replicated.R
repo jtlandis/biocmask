@@ -143,7 +143,7 @@ setMethod(
   signature = "Replicated",
   def = function(x, recursive = FALSE, value) {
     data <- unreplicate(x, recursive = recursive)
-    if (length(data) != length(value)) {
+    if (bioc_size(data) != bioc_size(value)) {
       rlang::abort(
         "Replacement value must have the same length as the unreplicated object."
       )
