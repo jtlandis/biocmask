@@ -1,4 +1,4 @@
-ÔPackage: biocmask
+Package: biocmask
 Title: Data masks utilities for S4 objects using S7 functions inspired by vctrs and rlang.
 Version: 0.99.22
 Authors@R: c(
@@ -62,6 +62,8 @@ Collate:
     'class-replicated.R'
     'context-utils.R'
     'data.R'
+    'layout.R'
+    'interface.R'
     'mask_env_top.R'
     'reexports-S4Vectors.R'
     'views.R'

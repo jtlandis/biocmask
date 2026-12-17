@@ -1,21 +1,49 @@
-#' @include utils.R
+#' @include utils.R bioc-size.R
 
+# `indices` holds a layout (see ?`biocmask-layout`). By default this is a list
+# of integer vectors, but any object implementing the layout generics is
+# allowed, e.g. plyxp's 2D grouping of assays. Because `indices` is a parallel
+# slot, subsetting an IndexGrouping requires `extractROWS()` support for the
+# layout (lists and DataFrames already have it).
 setClass(
   "IndexGrouping",
   contains = c("Vector"),
-  slots = c("indices" = "list")
+  slots = c("indices" = "ANY"),
+  prototype = list(indices = list())
 )
+
+# the number of groups is defined by the layout. S4Vectors' Vector validity
+# then ensures `mcols()` has one row per group.
+setMethod("length", "IndexGrouping", function(x) bioc_size(x@indices))
+
+abort_non_list_layout <- function(x, to) {
+  rlang::abort(
+    sprintf(
+      "Can't convert an IndexGrouping with a <%s> layout to %s.",
+      paste0(class(x@indices), collapse = "/"),
+      to
+    )
+  )
+}
 
 setMethod(
   "as.list",
   "IndexGrouping",
-  function(x, ...) x@indices
+  function(x, ...) {
+    if (!is.list(x@indices)) {
+      abort_non_list_layout(x, "a list")
+    }
+    x@indices
+  }
 )
 
 setAs(
   "IndexGrouping",
   "List",
   function(from, to) {
+    if (!is.list(from@indices)) {
+      abort_non_list_layout(from, "a List")
+    }
     S4Vectors::new2(
       "SimpleIntegerList",
       listData = from@indices,
@@ -31,7 +59,7 @@ setAs(
 IndexGrouping <- function(..., indices = list()) {
   dots <- Filter(function(x) !is.null(x), list(...))
   mcols <- if (length(dots) == 0) {
-    S4Vectors::make_zero_col_DFrame(length(indices))
+    S4Vectors::make_zero_col_DFrame(bioc_size(indices))
   } else {
     S4Vectors::DataFrame(dots)
   }

@@ -18,6 +18,7 @@ a named list. Elements are \code{NULL} for results that were \code{NULL} in
 every group, indicating the column should be removed.
 }
 \description{
-Converts the output of \code{\link[=bioc_resolve]{bioc_resolve()}} into a named list of flat columns,
-placing each group's result at its output location.
+Converts the output of \code{\link[=bioc_resolve]{bioc_resolve()}} into a named list of combined
+results, placing each group's result as its layout describes (see
+\code{\link[=layout_unchop]{layout_unchop()}}).
 }

@@ -73,6 +73,7 @@ new_bioc_top_env <- function(..., parent = empty_env()) {
     data = rlang::list2(
       abort = rlang::abort,
       vec_chop = bioc_chop,
+      layout_chop = layout_chop,
       # chop_assays_outer = chop_assays_outer,
       # enforce_2d_size = enforce_2d_size,
       vec_rep = bioc_rep,

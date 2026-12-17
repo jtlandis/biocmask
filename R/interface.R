@@ -1,4 +1,4 @@
-#' @include class-grouping.R bioc-size.R bioc-recycle.R bioc-unchop.R
+#' @include class-grouping.R layout.R
 NULL
 
 # Reconstruction interface ------------------------------------------------
@@ -6,6 +6,8 @@ NULL
 # Rebuilding an object from a mask is split into class-agnostic and
 # class-specific layers:
 #
+#   0. layout generics  - (layout.R) how a mask's `.indices` splits data and
+#                         places results back. Lists of integers by default.
 #   1. bioc_resolve()   - validate/recycle chops against a size contract and
 #                         compute where each group lands in the output.
 #   1b. chops_to_loc()  - turn logical/integer chops into row locations.
@@ -20,68 +22,71 @@ NULL
 #' @title Resolve chops under a size contract
 #' @description
 #' Chops are lists holding one evaluated result per group. `bioc_resolve()`
-#' validates each group's result against an expected size, recycles size-1
-#' results, and records where every group lands in the reconstructed output.
+#' validates each group's result against a target layout, recycles results
+#' where the layout allows it, and records where every group lands in the
+#' reconstructed output.
 #'
-#' @param chops an `IndexGrouping` whose `@indices` are the input group
-#' indices and whose `mcols()` are named list-columns of chops, such as the
+#' Validation and placement are delegated to the layout generics (see
+#' [biocmask-layout]), so non-list layouts such as 2D groupings are
+#' supported when they implement those generics.
+#'
+#' @param chops an `IndexGrouping` whose `@indices` are the input layout
+#' and whose `mcols()` are named list-columns of chops, such as the
 #' output of `biocmask$get_chops()` or `biocmask_manager$eval(bind = FALSE)`.
-#' @param size the size contract:
-#'  * `"group"`: each group's result must match the group size (or be size
-#'    1). Output indices are the input indices, so original row order is
-#'    restored. Used by `mutate()` and `filter()`.
+#' @param size the size contract, which determines the target (output) layout:
+#'  * `"group"`: the target is the input layout. Results must match each
+#'    group's size (size-1 results are recycled for list layouts), and
+#'    original order is restored on unchop. Used by `mutate()` and `filter()`.
 #'  * an integer vector of length 1 or one per group: fixed expected sizes.
-#'    `1L` is the `summarise()` contract. Output indices are consecutive
-#'    ranges in group order.
+#'    `1L` is the `summarise()` contract. The target is
+#'    `layout_from_sizes(<input layout>, size)`, i.e. consecutive ranges in
+#'    group order for list layouts.
 #'  * `"common"`: the expected size of each group is the common size of all
 #'    results within that group, determined at runtime. Used by `reframe()`.
-#'    Output indices are consecutive ranges in group order.
-#'  * `NULL`: no contract. Chops are returned untouched with the input
-#'    indices. Used by `slice()`.
+#'    The target is created with [layout_from_sizes()].
+#'  * a layout object: used directly as the target. Its [bioc_size()] must
+#'    equal the number of groups. This is how layouts that cannot be described
+#'    by one size per group (e.g. 2D summaries) declare their output shape.
+#'  * `NULL`: no contract. Chops are returned untouched. Used by `slice()`.
 #' @param call the execution environment for error reporting
-#' @return an `IndexGrouping` where `@indices` are the output locations of
-#' each group and `mcols()` hold the checked and recycled chops. Columns whose
-#' results are `NULL` for every group are kept as all-`NULL` chops, which
+#' @return an `IndexGrouping` where `@indices` is the target layout and
+#' `mcols()` hold the checked and recycled chops. Columns whose results are
+#' `NULL` for every group are kept as all-`NULL` chops, which
 #' [bioc_columns()] reports as `NULL` (i.e. removal).
-#' @seealso [bioc_columns()], [chops_to_loc()]
+#' @seealso [bioc_columns()], [chops_to_loc()], [biocmask-layout]
 #' @export
 bioc_resolve <- function(chops, size = "group", call = rlang::caller_env()) {
   if (is.null(size)) {
     return(chops)
   }
-  indices <- chops@indices
-  n_groups <- length(indices)
+  layout <- chops@indices
+  n_groups <- bioc_size(layout)
   cols <- S4Vectors::mcols(chops, use.names = FALSE)@listData
   if (is.null(names(cols))) {
     names(cols) <- character(length(cols))
   }
   null_cols <- vapply(cols, is_null_chop, logical(1))
 
-  expected <- resolve_expected_size(
+  target <- resolve_target_layout(
     size = size,
+    layout = layout,
     cols = cols[!null_cols],
-    indices = indices,
+    n_groups = n_groups,
     call = call
   )
 
   for (k in which(!null_cols)) {
-    cols[[k]] <- recycle_chop(
-      chop = cols[[k]],
-      expected = expected,
+    cols[[k]] <- layout_recycle(
+      target,
+      cols[[k]],
       name = names(cols)[k],
       call = call
     )
   }
 
-  out_indices <- if (identical(size, "group")) {
-    indices
-  } else {
-    sizes_to_indices(expected)
-  }
-
   new(
     "IndexGrouping",
-    indices = out_indices,
+    indices = target,
     elementMetadata = new_DF(cols, nrows = n_groups)
   )
 }
@@ -90,8 +95,7 @@ is_null_chop <- function(chop) {
   length(chop) > 0L && all(vapply(chop, is.null, logical(1)))
 }
 
-resolve_expected_size <- function(size, cols, indices, call) {
-  n_groups <- length(indices)
+resolve_target_layout <- function(size, layout, cols, n_groups, call) {
   if (is.character(size)) {
     size <- rlang::arg_match0(
       size,
@@ -100,76 +104,66 @@ resolve_expected_size <- function(size, cols, indices, call) {
       error_call = call
     )
     if (identical(size, "group")) {
-      return(lengths(indices))
+      return(layout)
     }
-    # "common" - per group common size of all results
-    expected <- integer(n_groups)
-    for (g in seq_len(n_groups)) {
-      dots <- lapply(cols, .subset2, g)
-      expected[g] <- tryCatch(
-        bioc_size_common_list(dots),
-        error = function(cnd) {
-          cli::cli_abort(
-            c(
-              "Results in group {g} do not have a common size.",
-              i = "Sizes: {.val {vapply(dots, bioc_size, integer(1))}}",
-              i = "Names: {.val {names(cols)}}"
-            ),
-            call = call,
-            class = "biocmask_resolve_error"
-          )
-        }
+    sizes <- common_group_sizes(cols, n_groups, call)
+    return(layout_from_sizes(layout, sizes, call = call))
+  }
+  if (is.numeric(size)) {
+    if (anyNA(size) || any(size < 0)) {
+      cli::cli_abort(
+        "{.arg size} must be non-negative integers.",
+        call = call
       )
     }
-    return(expected)
+    if (!length(size) %in% c(1L, n_groups)) {
+      cli::cli_abort(
+        "{.arg size} must be length 1 or {n_groups} (the number of groups), not {length(size)}.",
+        call = call
+      )
+    }
+    sizes <- rep_len(as.integer(size), n_groups)
+    return(layout_from_sizes(layout, sizes, call = call))
   }
-  if (!is.numeric(size) || anyNA(size) || any(size < 0)) {
+  # a target layout
+  target_groups <- bioc_size(size)
+  if (target_groups != n_groups) {
     cli::cli_abort(
-      "{.arg size} must be {.val group}, {.val common}, NULL, or non-negative integers.",
+      "Target layout has {target_groups} group{?s}, but the chops have {n_groups}.",
       call = call
     )
   }
-  if (!length(size) %in% c(1L, n_groups)) {
-    cli::cli_abort(
-      "{.arg size} must be length 1 or {n_groups} (the number of groups), not {length(size)}.",
-      call = call
+  size
+}
+
+common_group_sizes <- function(cols, n_groups, call) {
+  sizes <- integer(n_groups)
+  for (g in seq_len(n_groups)) {
+    dots <- lapply(cols, .subset2, g)
+    sizes[g] <- tryCatch(
+      bioc_size_common_list(dots),
+      error = function(cnd) {
+        cli::cli_abort(
+          c(
+            "Results in group {g} do not have a common size.",
+            i = "Sizes: {.val {vapply(dots, bioc_size, integer(1))}}",
+            i = "Names: {.val {names(cols)}}"
+          ),
+          call = call,
+          class = "biocmask_resolve_error",
+          parent = cnd
+        )
+      }
     )
   }
-  rep_len(as.integer(size), n_groups)
-}
-
-recycle_chop <- function(chop, expected, name, call) {
-  for (g in seq_along(chop)) {
-    value <- .subset2(chop, g)
-    exp_g <- expected[g]
-    value_size <- bioc_size(value)
-    if (value_size == exp_g) {
-      next
-    }
-    if (value_size == 1L) {
-      chop[[g]] <- bioc_recycle(value, exp_g)
-      next
-    }
-    msg <- if (is.null(value)) {
-      "{.code {name}} returned NULL in group {g} but not in every group."
-    } else {
-      "{.code {name}} must be size {exp_g} or 1 in group {g}, not {value_size}."
-    }
-    cli::cli_abort(msg, call = call, class = "biocmask_resolve_error")
-  }
-  chop
-}
-
-sizes_to_indices <- function(sizes) {
-  ends <- cumsum(sizes)
-  starts <- ends - sizes
-  lapply(seq_along(sizes), \(g) starts[g] + seq_len(sizes[g]))
+  sizes
 }
 
 #' @title Unchop resolved results into columns
 #' @description
-#' Converts the output of [bioc_resolve()] into a named list of flat columns,
-#' placing each group's result at its output location.
+#' Converts the output of [bioc_resolve()] into a named list of combined
+#' results, placing each group's result as its layout describes (see
+#' [layout_unchop()]).
 #' @param resolved output of [bioc_resolve()]
 #' @param ptypes optional named list of prototypes, used when there are no
 #' groups and thus no results to infer a type from. `biocmask$ptype` is a
@@ -178,7 +172,7 @@ sizes_to_indices <- function(sizes) {
 #' every group, indicating the column should be removed.
 #' @export
 bioc_columns <- function(resolved, ptypes = NULL) {
-  indices <- resolved@indices
+  layout <- resolved@indices
   cols <- S4Vectors::mcols(resolved, use.names = FALSE)@listData
   out <- vector("list", length(cols))
   names(out) <- names(cols)
@@ -195,7 +189,7 @@ bioc_columns <- function(resolved, ptypes = NULL) {
       }
       next
     }
-    out[k] <- list(bioc_unchop(chop, indices = indices))
+    out[k] <- list(layout_unchop(layout, chop))
   }
   out
 }
@@ -206,11 +200,12 @@ bioc_columns <- function(resolved, ptypes = NULL) {
 #' @description
 #' For subsetting verbs, the evaluated results describe *which* rows to keep
 #' rather than new data. `chops_to_loc()` maps group-local results back to
-#' locations of the original object.
+#' locations of the original object via [layout_select()], so only layouts
+#' implementing that generic are supported.
 #'
-#' * `type = "logical"` (`filter()`): every column must be a logical chop with
-#'   group-sized results (see `bioc_resolve(size = "group")`). Columns are
-#'   combined with `&` and `NA` is treated as `FALSE`.
+#' * `type = "logical"` (`filter()`): every result must be a logical vector of
+#'   its group's size. Columns are combined with `&` and `NA` is treated as
+#'   `FALSE`.
 #' * `type = "integer"` (`slice()`): each group's results are concatenated
 #'   across columns. Positive values select, negative values drop, values
 #'   beyond the group size, zeros, and `NA` are ignored. Positive and negative
@@ -236,13 +231,15 @@ chops_to_loc <- function(
 ) {
   type <- rlang::arg_match(type, error_call = call)
   order <- rlang::arg_match0(order, c("original", "group"), error_call = call)
-  indices <- chops@indices
+  layout <- chops@indices
+  group_sizes <- layout_group_sizes(layout)
   cols <- S4Vectors::mcols(chops, use.names = FALSE)@listData
-  selected <- switch(
+  positions <- switch(
     type,
-    logical = select_logical(cols, indices, call),
-    integer = select_integer(cols, indices, call)
+    logical = select_logical(cols, group_sizes, call),
+    integer = select_integer(cols, group_sizes, call)
   )
+  selected <- layout_select(layout, positions, call = call)
   sizes <- lengths(selected)
   flat <- as.integer(unlist(selected, use.names = FALSE))
   if (identical(order, "original")) {
@@ -260,11 +257,12 @@ split_by_sizes <- function(x, sizes) {
   lapply(seq_along(sizes), \(g) x[(ends[g] - sizes[g]) + seq_len(sizes[g])])
 }
 
-select_logical <- function(cols, indices, call) {
+# returns group-local positions to keep
+select_logical <- function(cols, group_sizes, call) {
   nms <- names(cols)
-  lapply(seq_along(indices), function(g) {
-    idx <- indices[[g]]
-    keep <- rep_len(TRUE, length(idx))
+  lapply(seq_along(group_sizes), function(g) {
+    n <- group_sizes[g]
+    keep <- rep_len(TRUE, n)
     for (k in seq_along(cols)) {
       value <- .subset2(cols[[k]], g)
       if (!is.logical(value)) {
@@ -274,10 +272,10 @@ select_logical <- function(cols, indices, call) {
           class = "biocmask_resolve_error"
         )
       }
-      if (length(value) != length(idx)) {
+      if (length(value) != n) {
         cli::cli_abort(
           c(
-            "{.code {nms[k]}} must be size {length(idx)} in group {g}, not {length(value)}.",
+            "{.code {nms[k]}} must be size {n} in group {g}, not {length(value)}.",
             i = "Did you forget to call {.fn bioc_resolve} with {.code size = \"group\"}?"
           ),
           call = call,
@@ -286,15 +284,15 @@ select_logical <- function(cols, indices, call) {
       }
       keep <- keep & !is.na(value) & value
     }
-    idx[keep]
+    which(keep)
   })
 }
 
-select_integer <- function(cols, indices, call) {
+# returns group-local positions to keep
+select_integer <- function(cols, group_sizes, call) {
   nms <- names(cols)
-  lapply(seq_along(indices), function(g) {
-    idx <- indices[[g]]
-    n <- length(idx)
+  lapply(seq_along(group_sizes), function(g) {
+    n <- group_sizes[g]
     i <- lapply(cols, .subset2, g)
     bad <- !vapply(i, \(x) is.null(x) || is.numeric(x), logical(1))
     if (any(bad)) {
@@ -307,12 +305,12 @@ select_integer <- function(cols, indices, call) {
     i <- as.integer(unlist(i, use.names = FALSE))
     i <- i[!is.na(i) & i != 0L]
     if (!length(i)) {
-      return(idx[0L])
+      return(integer())
     }
     if (all(i > 0L)) {
-      i <- i[i <= n]
+      i[i <= n]
     } else if (all(i < 0L)) {
-      i <- seq_len(n)[i[-i <= n]]
+      seq_len(n)[i]
     } else {
       cli::cli_abort(
         "Can't mix positive and negative indices in group {g}.",
@@ -320,7 +318,6 @@ select_integer <- function(cols, indices, call) {
         class = "biocmask_resolve_error"
       )
     }
-    idx[i]
   })
 }
 
@@ -490,7 +487,10 @@ biocmask_construct <- function(
   resolved <- bioc_resolve(mask$get_chops(names), size = size, call = call)
   values <- bioc_columns(resolved, mask$ptype)
   if (!is.null(keys)) {
-    rows <- rep(seq_along(resolved@indices), lengths(resolved@indices))
+    rows <- rep(
+      seq_len(bioc_size(resolved@indices)),
+      layout_group_sizes(resolved@indices)
+    )
     keys <- lapply(as_column_list(keys), bioc_slice, i = rows)
   }
   bioc_construct(into, values, keys = keys)

@@ -34,11 +34,12 @@ output, so grouping can be preserved without regrouping.
 \description{
 For subsetting verbs, the evaluated results describe \emph{which} rows to keep
 rather than new data. \code{chops_to_loc()} maps group-local results back to
-locations of the original object.
+locations of the original object via \code{\link[=layout_select]{layout_select()}}, so only layouts
+implementing that generic are supported.
 \itemize{
-\item \code{type = "logical"} (\code{filter()}): every column must be a logical chop with
-group-sized results (see \code{bioc_resolve(size = "group")}). Columns are
-combined with \code{&} and \code{NA} is treated as \code{FALSE}.
+\item \code{type = "logical"} (\code{filter()}): every result must be a logical vector of
+its group's size. Columns are combined with \code{&} and \code{NA} is treated as
+\code{FALSE}.
 \item \code{type = "integer"} (\code{slice()}): each group's results are concatenated
 across columns. Positive values select, negative values drop, values
 beyond the group size, zeros, and \code{NA} are ignored. Positive and negative

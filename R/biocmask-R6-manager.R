@@ -92,8 +92,7 @@ biocmask_manager <- R6::R6Class(
       mask <- private$.masks[[private$.ctx_env[["biocmask:::ctx"]]]]
       # expand across into more biocmask_quos
       quos <- expand_across(quo, mask = self, error_call = caller_call())
-      unbound <- vector("list", length(quos))
-      for (k in seq_along(quos)) {
+      expr <- rlang::expr({
         quo <- quos[[k]]
         quo_data <- attr(quo, "biocmask:::data") %||% abort_invalid_quo()
         chop_out <- biocmask_manager_eval(
@@ -108,16 +107,20 @@ biocmask_manager <- R6::R6Class(
         } else {
           as_label(quo_get_expr(quo))
         }
-        if (bind) {
+      })
+      if (bind) {
+        for (k in seq_along(quos)) {
+          eval(expr)
           mask$bind(name = name, value = chop_out)
-        } else {
+        }
+        invisible(self)
+      } else {
+        unbound <- vector("list", length(quos))
+        for (k in seq_along(quos)) {
+          eval(expr)
           unbound[[k]] <- chop_out
           names(unbound)[k] <- name
         }
-      }
-      if (bind) {
-        invisible(self)
-      } else {
         mask$new_chops(unbound)
       }
     },

@@ -261,10 +261,7 @@ biocmask <- R6::R6Class(
     #' @returns an IndexGrouping where data is in S4Vectors::mcols
     new_chops = function(chops) {
       ctx_env <- private$env_current_group_info
-      indices <- ctx_env[[".indices"]]
-      if (is.null(indices)) {
-        indices <- list(seq_len(ctx_env[["biocmask:::group:::size"]]))
-      }
+      indices <- ctx_env[[".indices"]] %||% private$default_layout()
       new(
         "IndexGrouping",
         indices = indices,
@@ -376,7 +373,7 @@ biocmask <- R6::R6Class(
             bioc_size(.indices)
           },
           `biocmask:::group:::size` = if (.is_grouped) {
-            lengths(.indices)
+            layout_group_sizes(.indices)
           } else if (l) {
             bioc_size(private$.data[[1]])
           } else {
@@ -494,9 +491,14 @@ biocmask <- R6::R6Class(
       } else {
         function(name) {
           # name <- enexpr(name)
-          expr(bioc_chop(!!name, indices = .indices))
+          expr(layout_chop(.indices, !!name))
         }
       }
+    },
+    # layout used for ungrouped masks (see ?`biocmask-layout`). Subclasses
+    # whose data isn't 1D (e.g. plyxp's assays) should override this.
+    default_layout = function() {
+      list(seq_len(private$env_current_group_info[["biocmask:::group:::size"]]))
     },
     unchop_impl = function(data, name = NULL) {
       if (is.null(data)) {
@@ -505,10 +507,10 @@ biocmask <- R6::R6Class(
       if (is.null(private$.indices)) {
         .subset2(data, 1L)
       } else {
-        bioc_unchop(
-          x = data,
-          ptype = private$.ptype[[name]],
-          indices = private$.indices
+        layout_unchop(
+          private$.indices,
+          data,
+          ptype = private$.ptype[[name]]
         )
       }
     },

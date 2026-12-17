@@ -7,38 +7,46 @@
 bioc_resolve(chops, size = "group", call = rlang::caller_env())
 }
 \arguments{
-\item{chops}{an \code{IndexGrouping} whose \verb{@indices} are the input group
-indices and whose \code{mcols()} are named list-columns of chops, such as the
+\item{chops}{an \code{IndexGrouping} whose \verb{@indices} are the input layout
+and whose \code{mcols()} are named list-columns of chops, such as the
 output of \code{biocmask$get_chops()} or \code{biocmask_manager$eval(bind = FALSE)}.}
 
-\item{size}{the size contract:
+\item{size}{the size contract, which determines the target (output) layout:
 \itemize{
-\item \code{"group"}: each group's result must match the group size (or be size
-1). Output indices are the input indices, so original row order is
-restored. Used by \code{mutate()} and \code{filter()}.
+\item \code{"group"}: the target is the input layout. Results must match each
+group's size (size-1 results are recycled for list layouts), and
+original order is restored on unchop. Used by \code{mutate()} and \code{filter()}.
 \item an integer vector of length 1 or one per group: fixed expected sizes.
-\code{1L} is the \code{summarise()} contract. Output indices are consecutive
-ranges in group order.
+\code{1L} is the \code{summarise()} contract. The target is
+\verb{layout_from_sizes(<input layout>, size)}, i.e. consecutive ranges in
+group order for list layouts.
 \item \code{"common"}: the expected size of each group is the common size of all
 results within that group, determined at runtime. Used by \code{reframe()}.
-Output indices are consecutive ranges in group order.
-\item \code{NULL}: no contract. Chops are returned untouched with the input
-indices. Used by \code{slice()}.
+The target is created with \code{\link[=layout_from_sizes]{layout_from_sizes()}}.
+\item a layout object: used directly as the target. Its \code{\link[=bioc_size]{bioc_size()}} must
+equal the number of groups. This is how layouts that cannot be described
+by one size per group (e.g. 2D summaries) declare their output shape.
+\item \code{NULL}: no contract. Chops are returned untouched. Used by \code{slice()}.
 }}
 
 \item{call}{the execution environment for error reporting}
 }
 \value{
-an \code{IndexGrouping} where \verb{@indices} are the output locations of
-each group and \code{mcols()} hold the checked and recycled chops. Columns whose
-results are \code{NULL} for every group are kept as all-\code{NULL} chops, which
+an \code{IndexGrouping} where \verb{@indices} is the target layout and
+\code{mcols()} hold the checked and recycled chops. Columns whose results are
+\code{NULL} for every group are kept as all-\code{NULL} chops, which
 \code{\link[=bioc_columns]{bioc_columns()}} reports as \code{NULL} (i.e. removal).
 }
 \description{
 Chops are lists holding one evaluated result per group. \code{bioc_resolve()}
-validates each group's result against an expected size, recycles size-1
-results, and records where every group lands in the reconstructed output.
+validates each group's result against a target layout, recycles results
+where the layout allows it, and records where every group lands in the
+reconstructed output.
+
+Validation and placement are delegated to the layout generics (see
+\link{biocmask-layout}), so non-list layouts such as 2D groupings are
+supported when they implement those generics.
 }
 \seealso{
-\code{\link[=bioc_columns]{bioc_columns()}}, \code{\link[=chops_to_loc]{chops_to_loc()}}
+\code{\link[=bioc_columns]{bioc_columns()}}, \code{\link[=chops_to_loc]{chops_to_loc()}}, \link{biocmask-layout}
 }
