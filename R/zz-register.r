@@ -21,18 +21,18 @@ register_granges_init <- function() {
   S7::method(
     bioc_init,
     methods::getClass("GRanges", where = "GenomicRanges")
-  ) <- function(x, size = 0L, ...) {
+  ) <- function(x, n = 1L, ...) {
     out <- GenomicRanges::GRanges(
       seqnames = S4Vectors::Rle(
         values = "NA",
-        lengths = size
+        lengths = n
       ),
-      ranges = bioc_init(IRanges::ranges(x), size = size),
+      ranges = bioc_init(IRanges::ranges(x), n = n),
       strand = S4Vectors::Rle(
         values = factor("*", levels = c("+", "-", "*")),
-        lengths = size
+        lengths = n
       )
     )
-    bioc_init_mcols(to = out, from = x, size = size)
+    bioc_init_mcols(to = out, from = x, n = n)
   }
 }

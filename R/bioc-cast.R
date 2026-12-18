@@ -106,7 +106,7 @@ pre_cast_df <- function(from, to, size = bioc_size(from)) {
   }
   to_nm <- setdiff(to_nm, from_nm)
   for (name in to_nm) {
-    out[[name]] <- bioc_init(to[[name]], size = size)
+    out[[name]] <- bioc_init(to[[name]], n = size)
   }
   out
 }

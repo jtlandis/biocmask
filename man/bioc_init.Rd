@@ -4,21 +4,23 @@
 \alias{bioc_init}
 \title{bioc_init}
 \usage{
-bioc_init(x, size = 0L, na = TRUE, ...)
+bioc_init(x, n = 1L, na = TRUE, ...)
 }
 \arguments{
 \item{x}{the prototype object. typically unused}
 
-\item{size}{the size of the object to create}
+\item{n}{the size of the object to create}
 
 \item{na}{intialize with missing values (default TRUE)}
 
 \item{...}{unused}
 }
 \description{
-create an object of some size. This generic does not have an equivalent
-function from the vctrs pacakge however it was created to support the
-funcitonality of \code{bioc_cast()} between two data.frame-like objects.
+create an object of size \code{n} filled with missing values. This is the
+equivalent of \code{\link[vctrs:vec_init]{vctrs::vec_init()}}, with the same arguments, extended to
+support S4 vectors and to fill with the type's default values instead of
+missing values when \code{na = FALSE}. It was created to support the
+functionality of \code{bioc_cast()} between two data.frame-like objects.
 
 The default behavior of \code{vctrs::vec_cast(x, to)} when x is a data.frame and
 and \code{to} is another, potentially bigger data.frame, is to fill in the missing
