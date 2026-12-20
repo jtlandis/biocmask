@@ -1,26 +1,26 @@
 #' @include utils.R bioc-size.R
 
-# `indices` holds a layout (see ?`biocmask-layout`). By default this is a list
+# `layout` holds a layout (see ?`biocmask-layout`). By default this is a list
 # of integer vectors, but any object implementing the layout generics is
-# allowed, e.g. plyxp's 2D grouping of assays. Because `indices` is a parallel
+# allowed, e.g. plyxp's 2D grouping of assays. Because `layout` is a parallel
 # slot, subsetting an IndexGrouping requires `extractROWS()` support for the
 # layout (lists and DataFrames already have it).
 setClass(
   "IndexGrouping",
   contains = c("Vector"),
-  slots = c("indices" = "ANY"),
-  prototype = list(indices = list())
+  slots = c("layout" = "ANY"),
+  prototype = list(layout = list())
 )
 
 # the number of groups is defined by the layout. S4Vectors' Vector validity
 # then ensures `mcols()` has one row per group.
-setMethod("length", "IndexGrouping", function(x) bioc_size(x@indices))
+setMethod("length", "IndexGrouping", function(x) bioc_size(x@layout))
 
 abort_non_list_layout <- function(x, to) {
   rlang::abort(
     sprintf(
       "Can't convert an IndexGrouping with a <%s> layout to %s.",
-      paste0(class(x@indices), collapse = "/"),
+      paste0(class(x@layout), collapse = "/"),
       to
     )
   )
@@ -30,10 +30,10 @@ setMethod(
   "as.list",
   "IndexGrouping",
   function(x, ...) {
-    if (!is.list(x@indices)) {
+    if (!is.list(x@layout)) {
       abort_non_list_layout(x, "a list")
     }
-    x@indices
+    x@layout
   }
 )
 
@@ -41,12 +41,12 @@ setAs(
   "IndexGrouping",
   "List",
   function(from, to) {
-    if (!is.list(from@indices)) {
+    if (!is.list(from@layout)) {
       abort_non_list_layout(from, "a List")
     }
     S4Vectors::new2(
       "SimpleIntegerList",
-      listData = from@indices,
+      listData = from@layout,
       elementType = "integer",
       elementMetadata = S4Vectors::mcols(from),
       metadata = S4Vectors::metadata(from),
@@ -56,16 +56,16 @@ setAs(
 )
 
 #' @export
-IndexGrouping <- function(..., indices = list()) {
+IndexGrouping <- function(..., layout = list()) {
   dots <- Filter(function(x) !is.null(x), list(...))
   mcols <- if (length(dots) == 0) {
-    S4Vectors::make_zero_col_DFrame(bioc_size(indices))
+    S4Vectors::make_zero_col_DFrame(bioc_size(layout))
   } else {
     S4Vectors::DataFrame(dots)
   }
   grp <- new(
     "IndexGrouping",
-    indices = indices,
+    layout = layout,
     elementMetadata = mcols
   )
   grp
@@ -78,7 +78,7 @@ as_index_grouping <- function(x) {
   rownames(mcols) <- NULL
   S4Vectors::new2(
     "IndexGrouping",
-    indices = x[["loc"]],
+    layout = x[["loc"]],
     elementMetadata = mcols,
     check = FALSE
   )
@@ -97,7 +97,7 @@ setMethod(
   "parallel_slot_names",
   "IndexGrouping",
   function(x) {
-    c("indices", "elementMetadata")
+    c("layout", "elementMetadata")
   }
 )
 
@@ -112,7 +112,7 @@ setMethod(
       NROW(object),
       length(mcols)
     ))
-    df <- S4Vectors::DataFrame(indices = S4Vectors::I(object@indices), mcols)
+    df <- S4Vectors::DataFrame(layout = S4Vectors::I(object@layout), mcols)
     out <- utils::capture.output(show(df))[-1L]
     cat(out, sep = "\n")
   }
@@ -211,12 +211,12 @@ expand_grid_index_grouping <- function(
   }) |>
     DataFrame()
   grid@listData <- lapply(grid, function(data) {
-    unreplicate(data, TRUE) <- unreplicate(data, TRUE)@indices
+    unreplicate(data, TRUE) <- unreplicate(data, TRUE)@layout
     data
   })
   new(
     "IndexGrouping",
-    indices = grid,
+    layout = grid,
     elementMetadata = mcols
   )
 }
@@ -232,8 +232,8 @@ setMethod("expand.grid", "IndexGrouping_OR_NULL", expand_grid_index_grouping)
 #   c("IndexGrouping", "ANY"),
 #   function(x, i) {
 #     x <- callNextMethod()
-#     slot(x, "indices", check = FALSE) <- S4Vectors::extractROWS(
-#       slot(x, "indices"), i
+#     slot(x, "layout", check = FALSE) <- S4Vectors::extractROWS(
+#       slot(x, "layout"), i
 #     )
 #     x
 #   }

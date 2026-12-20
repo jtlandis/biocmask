@@ -48,7 +48,7 @@ df_simple_mask <- function() {
 df_simple_grouped_mask <- function() {
   m1 <- biocmask$new(
     biocmask::df_simple,
-    .indices = IndexGrouping(indices = list(c(1, 3, 5, 7), c(2, 4, 6, 8)))
+    .indices = IndexGrouping(layout = list(c(1, 3, 5, 7), c(2, 4, 6, 8)))
   )
   m2 <- biocmask$new(
     dummy_list,

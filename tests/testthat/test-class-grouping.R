@@ -1,5 +1,5 @@
 test_that("IndexGrouping constructor without keys", {
-  g <- IndexGrouping(indices = list(1:2, 3:4))
+  g <- IndexGrouping(layout = list(1:2, 3:4))
   expect_s4_class(g, "IndexGrouping")
   expect_identical(length(g), 2L)
   expect_identical(as.list(g), list(1:2, 3:4))
@@ -11,7 +11,7 @@ test_that("IndexGrouping constructor without keys", {
 })
 
 test_that("IndexGrouping constructor with keys drops NULL entries", {
-  g <- IndexGrouping(key = c("a", "b"), other = NULL, indices = list(1:2, 3:4))
+  g <- IndexGrouping(key = c("a", "b"), other = NULL, layout = list(1:2, 3:4))
   expect_identical(names(S4Vectors::mcols(g)), "key")
   expect_identical(g$key, c("a", "b"))
   expect_null(g$missing)
@@ -20,16 +20,16 @@ test_that("IndexGrouping constructor with keys drops NULL entries", {
 })
 
 test_that("IndexGrouping subsets keys and indices in parallel", {
-  g <- IndexGrouping(key = c("a", "b"), indices = list(1:2, 3:4))
+  g <- IndexGrouping(key = c("a", "b"), layout = list(1:2, 3:4))
   sub <- g[2]
   expect_s4_class(sub, "IndexGrouping")
   expect_identical(as.list(sub), list(3:4))
   expect_identical(sub$key, "b")
-  expect_identical(parallel_slot_names(g), c("indices", "elementMetadata"))
+  expect_identical(parallel_slot_names(g), c("layout", "elementMetadata"))
 })
 
 test_that("IndexGrouping coerces to List", {
-  g <- IndexGrouping(key = c("a", "b"), indices = list(1:2, 3:4))
+  g <- IndexGrouping(key = c("a", "b"), layout = list(1:2, 3:4))
   l <- as(g, "List")
   expect_s4_class(l, "SimpleIntegerList")
   expect_identical(as.list(l), list(1:2, 3:4))
@@ -60,10 +60,10 @@ test_that("as_index_grouping groups data.frame-like objects", {
 })
 
 test_that("IndexGrouping show method", {
-  g <- IndexGrouping(key = c("a", "b"), indices = list(1:2, 3:4))
+  g <- IndexGrouping(key = c("a", "b"), layout = list(1:2, 3:4))
   expect_output(show(g), "IndexGrouping with 2 groups and 1 keys")
   expect_output(
-    show(IndexGrouping(indices = list(1L))),
+    show(IndexGrouping(layout = list(1L))),
     "IndexGrouping with 1 groups and 0 keys"
   )
 })
@@ -78,8 +78,8 @@ test_that("expand.grid accepts NULL to mark ungrouped dimensions", {
   one <- expand.grid(rows = r, cols = NULL)
   expect_s4_class(one, "IndexGrouping")
   expect_length(one, 2L)
-  expect_identical(names(one@indices), "rows")
-  expect_identical(one@indices@nDims, 2L)
+  expect_identical(names(one@layout), "rows")
+  expect_identical(one@layout@nDims, 2L)
 
   # calls without any IndexGrouping keep base behaviour
   expect_identical(expand.grid(NULL, NULL), base::expand.grid(NULL, NULL))

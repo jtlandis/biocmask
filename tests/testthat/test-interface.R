@@ -1,13 +1,13 @@
 ig <- function(..., indices) {
   new(
     "IndexGrouping",
-    indices = indices,
+    layout = indices,
     elementMetadata = new_DF(list(...), nrows = length(indices))
   )
 }
 
 grp_ind <- list(c(1L, 3L, 5L, 7L), c(2L, 4L, 6L, 8L))
-grp <- IndexGrouping(id = 1:2, indices = grp_ind)
+grp <- IndexGrouping(id = 1:2, layout = grp_ind)
 
 eval_into <- function(m, ...) {
   bm <- biocmask_manager$new(df_simple, .masks = list(default = m))
@@ -20,7 +20,7 @@ eval_into <- function(m, ...) {
 test_that("bioc_resolve('group') recycles and keeps input indices", {
   x <- ig(a = list(1, 1:3), indices = list(1:2, 3:5))
   res <- bioc_resolve(x, "group")
-  expect_identical(res@indices, list(1:2, 3:5))
+  expect_identical(res@layout, list(1:2, 3:5))
   expect_identical(res$a, list(c(1, 1), 1:3))
 })
 
@@ -39,14 +39,14 @@ test_that("bioc_resolve('group') errors on size mismatch", {
 test_that("bioc_resolve with integer size gives consecutive output indices", {
   x <- ig(a = list(10, 20, 30), indices = list(1:2, 3:5, integer()))
   res <- bioc_resolve(x, 1L)
-  expect_identical(res@indices, list(1L, 2L, 3L))
+  expect_identical(res@layout, list(1L, 2L, 3L))
   expect_error(
     bioc_resolve(ig(a = list(1:2), indices = list(1:2)), 1L),
     class = "biocmask_resolve_error"
   )
   # per-group sizes
   res <- bioc_resolve(ig(a = list(1, 1:2), indices = list(1L, 2L)), c(2L, 2L))
-  expect_identical(res@indices, list(1:2, 3:4))
+  expect_identical(res@layout, list(1:2, 3:4))
   expect_identical(res$a, list(c(1, 1), 1:2))
   expect_error(bioc_resolve(x, c(1L, 1L)), "length 1 or 3")
 })
@@ -54,7 +54,7 @@ test_that("bioc_resolve with integer size gives consecutive output indices", {
 test_that("bioc_resolve('common') determines size per group at runtime", {
   x <- ig(a = list(1:3, 1), b = list(1, 1:2), indices = list(1:2, 3:4))
   res <- bioc_resolve(x, "common")
-  expect_identical(res@indices, list(1:3, 4:5))
+  expect_identical(res@layout, list(1:3, 4:5))
   expect_identical(res$b, list(c(1, 1, 1), 1:2))
   expect_identical(res$a, list(1:3, c(1, 1)))
   bad <- ig(a = list(1:3), b = list(1:2), indices = list(1:2))
@@ -154,7 +154,7 @@ test_that("get_chops names columns and normalises ungrouped indices", {
   m <- biocmask$new(df_simple)
   chops <- m$get_chops(c("signal", "group"))
   expect_identical(names(mcols(chops)), c("signal", "group"))
-  expect_identical(chops@indices, list(1:8))
+  expect_identical(chops@layout, list(1:8))
 })
 
 test_that("biocmask_modify reconstructs a mutate in original order", {

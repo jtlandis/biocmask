@@ -59,7 +59,7 @@ The default layout is a list of integer vectors, one per group. Other
 layouts can be supported by implementing these S7 generics for their
 class, plus \code{\link[=bioc_size]{bioc_size()}} returning the number of groups.
 
-Layouts are stored in the parallel \code{indices} slot of an \code{IndexGrouping},
+Layouts are stored in the parallel \code{layout} slot of an \code{IndexGrouping},
 so \code{NROW()} of a layout must also equal its number of groups, and
 subsetting an \code{IndexGrouping} requires \code{S4Vectors::extractROWS()} support
 for the layout. Lists and \code{DataFrame}s (such as plyxp's grid of

@@ -92,7 +92,7 @@ grid <- grid_layout(rows = list(c(1L, 3L), c(2L, 4L)), cols = list(1:3))
 grid_mask <- function() {
   grouping <- new(
     "IndexGrouping",
-    indices = grid,
+    layout = grid,
     elementMetadata = S4Vectors::DataFrame(row_group = c("odd", "even"))
   )
   m <- biocmask$new(list(counts = counts), .indices = grouping)
@@ -113,7 +113,7 @@ grid_eval <- function(x, ...) {
 test_that("IndexGrouping accepts non-list layouts", {
   g <- new(
     "IndexGrouping",
-    indices = grid,
+    layout = grid,
     elementMetadata = S4Vectors::make_zero_col_DFrame(2L)
   )
   expect_s4_class(g, "IndexGrouping")
@@ -121,20 +121,20 @@ test_that("IndexGrouping accepts non-list layouts", {
   expect_error(as.list(g), "grid_layout")
   expect_error(as(g, "List"), "grid_layout")
   # default constructor still uses lists
-  expect_identical(as.list(IndexGrouping(indices = list(1:2))), list(1:2))
+  expect_identical(as.list(IndexGrouping(layout = list(1:2))), list(1:2))
 })
 
 test_that("IndexGrouping validates the layout against mcols", {
   expect_error(
     new(
       "IndexGrouping",
-      indices = grid,
+      layout = grid,
       elementMetadata = S4Vectors::make_zero_col_DFrame(3L)
     ),
     "not parallel"
   )
   expect_error(
-    IndexGrouping(key = 1:3, indices = list(1L, 2L)),
+    IndexGrouping(key = 1:3, layout = list(1L, 2L)),
     "not parallel"
   )
 })
@@ -165,7 +165,7 @@ test_that("a mask chops and sizes groups through a custom layout", {
   x <- grid_mask()
   m <- grid_eval(x, nn = n(), first = counts[1, 1])
   chops <- m$get_chops(c("counts", "nn", "first"))
-  expect_identical(chops@indices, grid)
+  expect_identical(chops@layout, grid)
   expect_identical(chops$counts[[1]], counts[c(1, 3), , drop = FALSE])
   expect_identical(unlist(chops$nn), c(6L, 6L))
   expect_identical(unlist(chops$first), c(1L, 2L))
@@ -205,7 +205,7 @@ test_that("summarise-like reconstruction uses a target layout", {
   # each row group collapses to a single output row
   target <- grid_layout(rows = list(1L, 2L), cols = list(1:3))
   res <- bioc_resolve(m$get_chops("total"), size = target)
-  expect_identical(res@indices, target)
+  expect_identical(res@layout, target)
   expect_identical(
     bioc_columns(res)$total,
     rbind(colSums(counts[c(1, 3), ]), colSums(counts[c(2, 4), ]))

@@ -177,7 +177,7 @@ biocmask <- R6::R6Class(
     #'
     #' @param .data a named list like object to create a mask
     #' @param .indices `NULL` for ungrouped data, otherwise an
-    #' `IndexGrouping`. Its `@indices` slot is the layout used to chop
+    #' `IndexGrouping`. Its `@layout` slot is the layout used to chop
     #' `.data` (see ?`biocmask-layout`) and its `mcols()` are the group keys,
     #' one row per group.
     #' @param .env_bot an environment that the resulting mask will be built
@@ -267,7 +267,7 @@ biocmask <- R6::R6Class(
       indices <- ctx_env[[".indices"]] %||% private$default_layout()
       new(
         "IndexGrouping",
-        indices = indices,
+        layout = indices,
         elementMetadata = new_DF(
           .data = chops,
           nrows = ctx_env[["biocmask:::ctx:::n_groups"]]
@@ -382,7 +382,7 @@ biocmask <- R6::R6Class(
           call = call
         )
       }
-      private$.indices <- .indices@indices
+      private$.indices <- .indices@layout
       private$.group_keys <- S4Vectors::mcols(.indices, use.names = FALSE)
       invisible(self)
     },
@@ -571,7 +571,7 @@ biocmask <- R6::R6Class(
     .on_bind = list(),
     # data input
     .data = NULL,
-    # layout of the groups, i.e. `@indices` of the IndexGrouping passed in.
+    # layout of the groups, i.e. `@layout` of the IndexGrouping passed in.
     # NULL when ungrouped
     .indices = NULL,
     # group keys, i.e. `mcols()` of the IndexGrouping passed in

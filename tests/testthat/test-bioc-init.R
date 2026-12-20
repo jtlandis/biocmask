@@ -135,6 +135,6 @@ test_that("can init S4 vectors", {
 
   expect_identical(
     bioc_init(IndexGrouping(), 10),
-    IndexGrouping(indices = vector("list", 10))
+    IndexGrouping(layout = vector("list", 10))
   )
 })

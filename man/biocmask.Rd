@@ -99,7 +99,7 @@ foreign bindings}
     \describe{
       \item{\code{.data}}{a named list like object to create a mask}
       \item{\code{.indices}}{\code{NULL} for ungrouped data, otherwise an
-\code{IndexGrouping}. Its \verb{@indices} slot is the layout used to chop
+\code{IndexGrouping}. Its \verb{@layout} slot is the layout used to chop
 \code{.data} (see ?\code{biocmask-layout}) and its \code{mcols()} are the group keys,
 one row per group.}
       \item{\code{.env_bot}}{an environment that the resulting mask will be built

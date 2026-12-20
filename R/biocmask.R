@@ -222,7 +222,7 @@ biocmask_manager_evaluate <- function(
 #'
 #' @param .data the data to be masked
 #' @param indices `NULL` for ungrouped data, otherwise an `IndexGrouping`
-#' whose `@indices` describe the groups and whose `mcols()` are the group keys.
+#' whose `@layout` describes the groups and whose `mcols()` are the group keys.
 #' See `as_index_grouping()`.
 #' @param bottom,top `bottom` and `top` are expected to be the environments for
 #' this datamask. The biocmask R6 object will construct a new bottom

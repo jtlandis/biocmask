@@ -31,7 +31,7 @@ NULL
 #' layouts can be supported by implementing these S7 generics for their
 #' class, plus [bioc_size()] returning the number of groups.
 #'
-#' Layouts are stored in the parallel `indices` slot of an `IndexGrouping`,
+#' Layouts are stored in the parallel `layout` slot of an `IndexGrouping`,
 #' so `NROW()` of a layout must also equal its number of groups, and
 #' subsetting an `IndexGrouping` requires `S4Vectors::extractROWS()` support
 #' for the layout. Lists and `DataFrame`s (such as plyxp's grid of

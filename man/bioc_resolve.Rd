@@ -7,7 +7,7 @@
 bioc_resolve(chops, size = "group", call = rlang::caller_env())
 }
 \arguments{
-\item{chops}{an \code{IndexGrouping} whose \verb{@indices} are the input layout
+\item{chops}{an \code{IndexGrouping} whose \verb{@layout} is the input layout
 and whose \code{mcols()} are named list-columns of chops, such as the
 output of \code{biocmask$get_chops()} or \code{biocmask_manager$eval(bind = FALSE)}.}
 
@@ -32,7 +32,7 @@ by one size per group (e.g. 2D summaries) declare their output shape.
 \item{call}{the execution environment for error reporting}
 }
 \value{
-an \code{IndexGrouping} where \verb{@indices} is the target layout and
+an \code{IndexGrouping} where \verb{@layout} is the target layout and
 \code{mcols()} hold the checked and recycled chops. Columns whose results are
 \code{NULL} for every group are kept as all-\code{NULL} chops, which
 \code{\link[=bioc_columns]{bioc_columns()}} reports as \code{NULL} (i.e. removal).

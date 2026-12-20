@@ -30,7 +30,7 @@ NULL
 #' [biocmask-layout]), so non-list layouts such as 2D groupings are
 #' supported when they implement those generics.
 #'
-#' @param chops an `IndexGrouping` whose `@indices` are the input layout
+#' @param chops an `IndexGrouping` whose `@layout` is the input layout
 #' and whose `mcols()` are named list-columns of chops, such as the
 #' output of `biocmask$get_chops()` or `biocmask_manager$eval(bind = FALSE)`.
 #' @param size the size contract, which determines the target (output) layout:
@@ -49,7 +49,7 @@ NULL
 #'    by one size per group (e.g. 2D summaries) declare their output shape.
 #'  * `NULL`: no contract. Chops are returned untouched. Used by `slice()`.
 #' @param call the execution environment for error reporting
-#' @return an `IndexGrouping` where `@indices` is the target layout and
+#' @return an `IndexGrouping` where `@layout` is the target layout and
 #' `mcols()` hold the checked and recycled chops. Columns whose results are
 #' `NULL` for every group are kept as all-`NULL` chops, which
 #' [bioc_columns()] reports as `NULL` (i.e. removal).
@@ -59,7 +59,7 @@ bioc_resolve <- function(chops, size = "group", call = rlang::caller_env()) {
   if (is.null(size)) {
     return(chops)
   }
-  layout <- chops@indices
+  layout <- chops@layout
   n_groups <- bioc_size(layout)
   cols <- S4Vectors::mcols(chops, use.names = FALSE)@listData
   if (is.null(names(cols))) {
@@ -86,7 +86,7 @@ bioc_resolve <- function(chops, size = "group", call = rlang::caller_env()) {
 
   new(
     "IndexGrouping",
-    indices = target,
+    layout = target,
     elementMetadata = new_DF(cols, nrows = n_groups)
   )
 }
@@ -172,7 +172,7 @@ common_group_sizes <- function(cols, n_groups, call) {
 #' every group, indicating the column should be removed.
 #' @export
 bioc_columns <- function(resolved, ptypes = NULL) {
-  layout <- resolved@indices
+  layout <- resolved@layout
   cols <- S4Vectors::mcols(resolved, use.names = FALSE)@listData
   out <- vector("list", length(cols))
   names(out) <- names(cols)
@@ -231,7 +231,7 @@ chops_to_loc <- function(
 ) {
   type <- rlang::arg_match(type, error_call = call)
   order <- rlang::arg_match0(order, c("original", "group"), error_call = call)
-  layout <- chops@indices
+  layout <- chops@layout
   group_sizes <- layout_group_sizes(layout)
   cols <- S4Vectors::mcols(chops, use.names = FALSE)@listData
   positions <- switch(
@@ -496,8 +496,8 @@ biocmask_construct <- function(
     key_cols <- as_column_list(mask$group_keys)
     key_cols <- key_cols[!names(key_cols) %in% names]
     rows <- rep(
-      seq_len(bioc_size(resolved@indices)),
-      layout_group_sizes(resolved@indices)
+      seq_len(bioc_size(resolved@layout)),
+      layout_group_sizes(resolved@layout)
     )
     key_cols <- lapply(key_cols, bioc_slice, i = rows)
   }

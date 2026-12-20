@@ -16,7 +16,7 @@ new_biocmask(
 \item{.data}{the data to be masked}
 
 \item{indices}{\code{NULL} for ungrouped data, otherwise an \code{IndexGrouping}
-whose \verb{@indices} describe the groups and whose \code{mcols()} are the group keys.
+whose \verb{@layout} describes the groups and whose \code{mcols()} are the group keys.
 See \code{as_index_grouping()}.}
 
 \item{bottom, top}{\code{bottom} and \code{top} are expected to be the environments for
