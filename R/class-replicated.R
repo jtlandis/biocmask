@@ -38,11 +38,13 @@ Replicated <- function(data, times, each = FALSE, compressed = TRUE) {
   new_Replicated(data, times, each = each)
 }
 
+#' @export
 setClass(
   "ReplicatedTimes",
   contains = c("Replicated")
 )
 
+#' @export
 setClass(
   "ReplicatedEach",
   contains = c("Replicated")
@@ -132,6 +134,7 @@ setMethod(
   }
 )
 
+#' @export
 setGeneric(
   "unreplicate<-",
   signature = "x",

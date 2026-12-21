@@ -128,6 +128,7 @@ setMethod(
   grep(pattern, names(S4Vectors::mcols(x, use.names = FALSE)), value = TRUE)
 }
 
+#' @export
 setClass(
   "GridLayout",
   contains = "DFrame",
