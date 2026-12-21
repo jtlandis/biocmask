@@ -27,6 +27,7 @@ eval_ctx <- function(expr, .ctx, .asis = FALSE, env = NULL, manager = NULL) {
   rlang::eval_tidy(expr, data = mask, env = env)
 }
 
+#' @export
 ctx <- function(expr, .ctx, asis = FALSE) {
   env <- peek_ctx("biocmask:::caller_env")
   biocmanager <- peek_ctx("biocmask:::manager")
