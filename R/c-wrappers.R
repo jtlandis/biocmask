@@ -1,5 +1,4 @@
 init_biocmask_internals <- function() {
-  message("initing internals")
   .Call(init_biocmask_internals_, PACKAGE = "biocmask")
 }
 

@@ -173,3 +173,19 @@ test_that("exclude_empty_quos drops NULL and missing quosures", {
   expect_true(is_empty_quo(rlang::quo()))
   expect_false(is_empty_quo(rlang::quo(x)))
 })
+
+test_that("exported quosure accessors read and modify attributes", {
+  q <- biocmask_quo(x + 1, ctx = "default", trans = identity, is_named = FALSE)
+  expect_true(is_biocmask_quo(q))
+  expect_false(is_biocmask_quo(rlang::quo(x)))
+  expect_identical(biocmask_quo_ctx(q), "default")
+  expect_identical(biocmask_quo_trans(q), identity)
+  biocmask_quo_ctx(q) <- "other"
+  biocmask_quo_data(q) <- list(name = "y")
+  expect_identical(biocmask_quo_ctx(q), "other")
+  expect_identical(biocmask_quo_data(q), list(is_named = FALSE, name = "y"))
+  q2 <- biocmask_requo(q, x * 2)
+  expect_identical(rlang::quo_get_expr(q2), quote(x * 2))
+  expect_identical(biocmask_quo_ctx(q2), "other")
+  expect_identical(biocmask_quos_ctxs(list(q, q2)), c("other", "other"))
+})

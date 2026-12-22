@@ -53,7 +53,13 @@ mask$eval(quote(Sepal.Width))
     \item{\code{group_keys}}{a DataFrame of group keys, one row per group.
 Ungrouped masks have a single group and zero key columns.}
 
-    \item{\code{added}}{newly added names to the mask}
+    \item{\code{added}}{newly added names to the mask. Rebound parallel names
+are not included, see \verb{$parallel_added}.}
+
+    \item{\code{parallel_names}}{names of \code{.data} treated as parallel attributes
+rather than columns (see \code{\link[=new_biocmask]{new_biocmask()}})}
+
+    \item{\code{parallel_added}}{parallel names that were rebound in the mask}
 
     \item{\code{used}}{reports if a binding was used in the mask
 holds grouping information
@@ -90,7 +96,8 @@ foreign bindings}
   .data,
   .indices = NULL,
   .env_bot = new_bioc_top_env(),
-  .env_top = .env_bot
+  .env_top = .env_bot,
+  .parallel_names = NULL
 )}
     \if{html}{\out{</div>}}
   }
@@ -105,6 +112,12 @@ one row per group.}
       \item{\code{.env_bot}}{an environment that the resulting mask will be built
 from.}
       \item{\code{.env_top}}{an environment that \code{.env_bot} inherits from}
+      \item{\code{.parallel_names}}{\code{NULL} or a character vector naming elements of
+\code{.data} that are attributes parallel to the data (e.g. row names)
+rather than columns. They are bound and chopped like any other
+element, but are excluded from \verb{$ptype} and \verb{$added}, so they are
+never selected by \code{across()} nor written back as columns. See
+\code{\link[=new_biocmask]{new_biocmask()}}.}
     }
     \if{html}{\out{</div>}}
   }

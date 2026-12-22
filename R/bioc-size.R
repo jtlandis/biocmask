@@ -19,7 +19,7 @@ S7::method(
   bioc_size,
   signature = class_vec
 ) <- function(x, ...) {
-  length(x)
+  vctrs::vec_size(x)
 }
 
 S7::method(

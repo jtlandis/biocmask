@@ -171,6 +171,21 @@ biocmask_manager_evaluate <- function(
     get_biocmask_quo_ctx,
     env = env
   )
+  old_parents <- set_mm_topenv_parent(mask_manager, list(env))
+  on.exit(set_mm_topenv_parent(mask_manager, old_parents), add = TRUE)
+  # avail_ctxs <- names(mask_manager$masks)
+  # # quickly "initialzies" the top env of each mask
+  # quo <- biocmask_quo(
+  #   {
+  #     NULL
+  #   },
+  #   ""
+  # )
+  # for (ctx in avail_ctxs) {
+  #   biocmask_quo_ctx(quo) <- ctx
+  #   mask <- mask_manager$masks[[ctx]]
+  #   mask$eval(quo, env = env)
+  # }
   unbound <- list()
   try_fetch(
     {
@@ -214,6 +229,24 @@ biocmask_manager_evaluate <- function(
   )
 }
 
+priv_impl <- function(r6, field) {
+  .subset2(.subset2(.subset2(r6, ".__enclos_env__"), "private"), field)
+}
+
+set_mm_topenv_parent <- function(mm, parents) {
+  avail_ctxs <- names(mm$masks)
+  map2(avail_ctxs, parents, \(ctx, parent) {
+    set_mask_topenv_parent(mm$masks[[ctx]], parent)
+  })
+}
+
+set_mask_topenv_parent <- function(mask, parent) {
+  top_env <- priv_impl(mask, ".top_env")
+  old <- parent.env(top_env)
+  parent.env(top_env) <- parent
+  old
+}
+
 #' Get a biocmask R6 object
 #'
 #' Method to construct a biocmask R6 object. It is the caller's
@@ -231,8 +264,29 @@ biocmask_manager_evaluate <- function(
 #' you own. The rlang package's tidy evaluation engine will modify the parent
 #' of `top`. See [rlang::new_data_mask] for more details.
 #' @param ... unused
+#' @param parallel_names `NULL` (default) or a character vector naming
+#' elements of `.data` that are attributes *parallel* to the data rather than
+#' columns, for example the row names of a `DataFrame` added under a name
+#' such as `".features"`. Parallel names are bound, chopped by group and may
+#' be rebound like any other name, but they are excluded from the mask's
+#' `$ptype` and `$added` fields. As a result:
+#'
+#' * tidyselect helpers within `across()` never select them;
+#' * [biocmask_modify()] and friends never write them back as columns.
+#'
+#' Rebound parallel names are reported by the mask's `$parallel_added` field,
+#' leaving the caller to decide how to apply them (e.g. as new row names).
+#' When the data has no names, bind the parallel name to `NULL`.
 #'
 #' @return some R6 object inheriting from biocmask
+#' @examples
+#' df <- data.frame(x = 1:3, row.names = c("a", "b", "c"))
+#' mask <- new_biocmask(
+#'   c(list(.names = rownames(df)), as.list(df)),
+#'   parallel_names = ".names"
+#' )
+#' mask$names
+#' names(mask$ptype)
 #' @export
 new_biocmask <- S7::new_generic(
   "new_biocmask",
@@ -242,7 +296,8 @@ new_biocmask <- S7::new_generic(
     indices = NULL,
     bottom = new_bioc_top_env(),
     top = bottom,
-    ...
+    ...,
+    parallel_names = NULL
   ) {
     S7::S7_dispatch()
   }
@@ -253,13 +308,15 @@ S7::method(new_biocmask, S7::class_any) <- function(
   indices = NULL,
   bottom = new_bioc_top_env(),
   top = bottom,
-  ...
+  ...,
+  parallel_names = NULL
 ) {
   .data <- as.list(.data)
   biocmask$new(
     .data = .data,
     .indices = indices,
     .env_bot = bottom,
-    .env_top = top
+    .env_top = top,
+    .parallel_names = parallel_names
   )
 }

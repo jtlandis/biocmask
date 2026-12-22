@@ -66,38 +66,47 @@ peek_avail_mctx <- function() {
 #' `bioc_*` functions that may be useful for the user.
 #'
 #' @param ... Additional arguments to pass to `new_environment()`.
-#' @param parent The parent environment to inherit from.
+#' @param parent The initial parent environment. Note that
+#' `rlang::eval_tidy()` re-parents the top of a data mask to the environment
+#' of the quosure being evaluated and does *not* restore it afterwards, so
+#' `parent` only applies until the mask is first evaluated. It matters when a
+#' mask's bindings are accessed before that, e.g. a view or pronoun reading
+#' a context that has not been evaluated yet: closures built in the mask
+#' environments then resolve base functions (even `::`) through `parent`.
+#' The default, the biocmask namespace, keeps those lookups working without
+#' capturing a calling frame. Pass your own namespace if the bindings you
+#' add via `...` need your package's internals.
 #' @export
 new_bioc_top_env <- function(..., parent = empty_env()) {
   new_environment(
     data = rlang::list2(
-      abort = rlang::abort,
-      vec_chop = bioc_chop,
-      layout_chop = layout_chop,
-      # chop_assays_outer = chop_assays_outer,
-      # enforce_2d_size = enforce_2d_size,
-      vec_rep = bioc_rep,
-      vec_rep_each = bioc_rep_each,
-      vec_c = vec_c,
-      list_unchop = bioc_unchop,
-      splice = splice,
-      # skip = skip,
-      poke_ctx = poke_ctx,
-      poke_ctx_local = poke_ctx_local,
-      peek_ctx = peek_ctx,
-      .subset = .subset,
-      .subset2 = .subset2,
-      `[` = `[`,
-      `[[` = `[[`,
-      `[<-` = `[<-`,
-      `[[<-` = `[[<-`,
-      `{` = `{`,
-      `(` = `(`,
-      list = list,
-      .current_group_id = 0L,
-      .mask_manager = NULL,
+      # abort = rlang::abort,
+      # vec_chop = bioc_chop,
+      # layout_chop = layout_chop,
+      # # chop_assays_outer = chop_assays_outer,
+      # # enforce_2d_size = enforce_2d_size,
+      # vec_rep = bioc_rep,
+      # vec_rep_each = bioc_rep_each,
+      # vec_c = vec_c,
+      # list_unchop = bioc_unchop,
+      # splice = splice,
+      # # skip = skip,
+      # poke_ctx = poke_ctx,
+      # poke_ctx_local = poke_ctx_local,
+      # peek_ctx = peek_ctx,
+      # .subset = .subset,
+      # .subset2 = .subset2,
+      # `[` = `[`,
+      # `[[` = `[[`,
+      # `[<-` = `[<-`,
+      # `[[<-` = `[[<-`,
+      # `{` = `{`,
+      # `(` = `(`,
+      # list = list,
+      # .current_group_id = 0L,
+      # .mask_manager = NULL,
       ...
     ),
-    parent = parent.frame()
+    parent = parent
   )
 }

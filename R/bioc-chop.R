@@ -7,6 +7,17 @@ bioc_chop <- S7::new_generic(
   }
 )
 
+# `NULL` chops into one `NULL` per group, so that a binding whose value is
+# `NULL` (e.g. a `parallel_names` binding for data without names) still
+# evaluates to `NULL` within every group.
+S7::method(
+  bioc_chop,
+  signature = NULL
+) <- function(x, ..., sizes = NULL, indices = NULL) {
+  n <- if (!is.null(indices)) length(indices) else length(sizes)
+  vector("list", n)
+}
+
 S7::method(
   bioc_chop,
   signature = class_vec

@@ -9,7 +9,8 @@ new_biocmask(
   indices = NULL,
   bottom = new_bioc_top_env(),
   top = bottom,
-  ...
+  ...,
+  parallel_names = NULL
 )
 }
 \arguments{
@@ -27,6 +28,21 @@ you own. The rlang package's tidy evaluation engine will modify the parent
 of \code{top}. See \link[rlang:new_data_mask]{rlang::new_data_mask} for more details.}
 
 \item{...}{unused}
+
+\item{parallel_names}{\code{NULL} (default) or a character vector naming
+elements of \code{.data} that are attributes \emph{parallel} to the data rather than
+columns, for example the row names of a \code{DataFrame} added under a name
+such as \code{".features"}. Parallel names are bound, chopped by group and may
+be rebound like any other name, but they are excluded from the mask's
+\verb{$ptype} and \verb{$added} fields. As a result:
+\itemize{
+\item tidyselect helpers within \code{across()} never select them;
+\item \code{\link[=biocmask_modify]{biocmask_modify()}} and friends never write them back as columns.
+}
+
+Rebound parallel names are reported by the mask's \verb{$parallel_added} field,
+leaving the caller to decide how to apply them (e.g. as new row names).
+When the data has no names, bind the parallel name to \code{NULL}.}
 }
 \value{
 some R6 object inheriting from biocmask
@@ -35,4 +51,13 @@ some R6 object inheriting from biocmask
 Method to construct a biocmask R6 object. It is the caller's
 responsibility to ensure the proper contexts are stored within
 the environment heirarchy.
+}
+\examples{
+df <- data.frame(x = 1:3, row.names = c("a", "b", "c"))
+mask <- new_biocmask(
+  c(list(.names = rownames(df)), as.list(df)),
+  parallel_names = ".names"
+)
+mask$names
+names(mask$ptype)
 }

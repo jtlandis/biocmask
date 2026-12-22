@@ -68,6 +68,18 @@ SEXP biocmask_eval_manager(SEXP quo, SEXP env, SEXP n_groups_, SEXP priv,
   if (TYPEOF(group_id) != INTSXP || XLENGTH(group_id) < 1) {
     Rf_error("biocmask:::ctx:::group_id should be an integer");
   }
+  /*
+   * The group id is updated in place below. If the bound vector is shared
+   * (e.g. the `1L` literal in the body of `init_current_group_info()`, which
+   * every mask binds) mutating it would leak the group id into every other
+   * mask, so take ownership of a fresh copy first.
+   */
+  if (MAYBE_SHARED(group_id)) {
+    group_id = Rf_duplicate(group_id);
+    UNPROTECT(1);
+    PROTECT(group_id);
+    Rf_defineVar(sym_group_id, group_id, ctx_env);
+  }
 
   int *pi = INTEGER(group_id);
   for (int i = 0; i < n_groups; ++i) {

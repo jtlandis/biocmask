@@ -4,12 +4,21 @@
 \alias{new_bioc_top_env}
 \title{Create a new top-level environment for data masking.}
 \usage{
-new_bioc_top_env(..., parent = empty_env())
+new_bioc_top_env(..., parent = topenv())
 }
 \arguments{
 \item{...}{Additional arguments to pass to \code{new_environment()}.}
 
-\item{parent}{The parent environment to inherit from.}
+\item{parent}{The initial parent environment. Note that
+\code{rlang::eval_tidy()} re-parents the top of a data mask to the environment
+of the quosure being evaluated and does \emph{not} restore it afterwards, so
+\code{parent} only applies until the mask is first evaluated. It matters when a
+mask's bindings are accessed before that, e.g. a view or pronoun reading
+a context that has not been evaluated yet: closures built in the mask
+environments then resolve base functions (even \code{::}) through \code{parent}.
+The default, the biocmask namespace, keeps those lookups working without
+capturing a calling frame. Pass your own namespace if the bindings you
+add via \code{...} need your package's internals.}
 }
 \description{
 Creates a new environment that inherits from the specified parent

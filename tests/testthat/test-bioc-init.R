@@ -138,3 +138,15 @@ test_that("can init S4 vectors", {
     IndexGrouping(layout = vector("list", 10))
   )
 })
+
+test_that("bioc_init GRanges method accepts `na`", {
+  skip_if_not_installed("GenomicRanges")
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1:2, width = 1))
+  method <- S7::method(
+    bioc_init,
+    methods::getClass("GRanges", where = "GenomicRanges")
+  )
+  expect_true("na" %in% names(formals(method)))
+  out <- suppressWarnings(bioc_init(gr, n = 3L, na = TRUE))
+  expect_length(out, 3L)
+})

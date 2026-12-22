@@ -34,7 +34,7 @@ expand_across <- function(
     expand.dots = FALSE,
     envir = env
   )
-  trans <- attr(quo, "biocmask:::trans")
+  trans <- attr(quo, "biocmask:::transform")
   if (".cols" %in% names(expr)) {
     cols <- expr$.cols
   } else {
@@ -159,24 +159,8 @@ biocmask_across_setup <- function(
     cols <- quo_set_expr(cols, expr(everything()))
   }
 
-  if (
-    identical(quo_get_expr(cols), quote(everything())) &&
-      ctx %in% c("rows", "cols")
-  ) {
-    unreachable(
-      c(
-        "biocmask should be agnostic api.",
-        i = "This brnach is plyxp code that has static checks for assays/rows/cols ctx"
-      )
-    )
-    # if identitcal AND we are in rows/cols context
-    # explicitly change expr to remove either
-    # .features/.samples.
-    # These should only be changed
-    rm <- switch(ctx, rows = expr(-.features), cols = expr(-.samples))
-    cols <- quo_set_expr(cols, rm)
-  }
-
+  # `ptype` excludes the mask's parallel names (see `new_biocmask()`), so
+  # they are never selected
   data <- manager$masks[[ctx]]$ptype
   vars <- tidyselect::eval_select(cols, data = data, error_call = error_call)
   names_vars <- names(vars)

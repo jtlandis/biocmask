@@ -1,11 +1,12 @@
-log_registration <- function(pkg) {
-  rlang::inform(sprintf("registering methods for `%s`", pkg))
-}
+# log_registration <- function(pkg) {
+#   if (isTRUE(getOption("biocmask.verbose", FALSE))) {
+#     rlang::inform(sprintf("registering methods for `%s`", pkg))
+#   }
+# }
 register_with_package <- function(pkg, fn) {
   force(fn)
   force(pkg)
   f <- function(...) {
-    log_registration(pkg)
     fn()
   }
   if (isNamespaceLoaded(pkg)) {
@@ -21,7 +22,7 @@ register_granges_init <- function() {
   S7::method(
     bioc_init,
     methods::getClass("GRanges", where = "GenomicRanges")
-  ) <- function(x, n = 1L, ...) {
+  ) <- function(x, n = 1L, na = TRUE, ...) {
     out <- GenomicRanges::GRanges(
       seqnames = S4Vectors::Rle(
         values = "NA",

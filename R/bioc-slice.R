@@ -63,7 +63,7 @@ S7::method(
 S7::method(
   bioc_slice,
   signature = class_vec
-) <- function(x, i, ...) x[i]
+) <- function(x, i, ...) vctrs::vec_slice(x, i)
 
 S7::method(
   bioc_slice,

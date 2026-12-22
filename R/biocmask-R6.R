@@ -183,11 +183,18 @@ biocmask <- R6::R6Class(
     #' @param .env_bot an environment that the resulting mask will be built
     #' from.
     #' @param .env_top an environment that `.env_bot` inherits from
+    #' @param .parallel_names `NULL` or a character vector naming elements of
+    #' `.data` that are attributes parallel to the data (e.g. row names)
+    #' rather than columns. They are bound and chopped like any other
+    #' element, but are excluded from `$ptype` and `$added`, so they are
+    #' never selected by `across()` nor written back as columns. See
+    #' [new_biocmask()].
     initialize = function(
       .data,
       .indices = NULL,
       .env_bot = new_bioc_top_env(),
-      .env_top = .env_bot
+      .env_top = .env_bot,
+      .parallel_names = NULL
     ) {
       private$.bot_env <- .env_bot
       private$.top_env <- .env_top
@@ -196,7 +203,12 @@ biocmask <- R6::R6Class(
       private$init_current_group_info()
 
       private$.names <- setNames(nm = names(.data))
+      private$.parallel_names <- check_parallel_names(
+        .parallel_names,
+        names(.data)
+      )
       private$.ptype <- lapply(.data, bioc_slice, i = 0L)
+      private$.ptype[private$.parallel_names] <- NULL
       private$.env_size <- length(private$.names) + 20L
 
       private$init_foreign_data()
@@ -298,7 +310,7 @@ biocmask <- R6::R6Class(
       names(names) <- names
       out <- vector("list", length(names))
       names(out) <- names
-      get_as_is <- !names %in% self$added
+      get_as_is <- !names %in% c(self$added, private$.parallel_added)
       out[get_as_is] <- lapply(
         names[get_as_is],
         \(name, .data) .data[[name]],
@@ -353,9 +365,19 @@ biocmask <- R6::R6Class(
     group_keys = function() {
       private$.group_keys
     },
-    #' @field added newly added names to the mask
+    #' @field added newly added names to the mask. Rebound parallel names
+    #' are not included, see `$parallel_added`.
     added = function() {
       private$.added
+    },
+    #' @field parallel_names names of `.data` treated as parallel attributes
+    #' rather than columns (see [new_biocmask()])
+    parallel_names = function() {
+      private$.parallel_names
+    },
+    #' @field parallel_added parallel names that were rebound in the mask
+    parallel_added = function() {
+      private$.parallel_added
     },
     #' @field used reports if a binding was used in the mask
     used = function() {
@@ -503,7 +525,6 @@ biocmask <- R6::R6Class(
     },
     handle_chops = function(indices) {
       private$.indices <- indices
-      private$.ngroups <- if (is.null(indices)) 1L else length(indices)
       fun <- private$get_chop_fun()
       test_output <- fun(quote(test))
       stopifnot(is_expression(test_output))
@@ -563,8 +584,14 @@ biocmask <- R6::R6Class(
 
       needs_unbind <- name %in% private$.names
       private$.names[name] <- name
-      private$.added[name] <- name
-      private$.ptype[[name]] <- bioc_slice(value[[1]], 0L)
+      if (name %in% private$.parallel_names) {
+        # parallel names are attributes, not columns: never selectable nor
+        # returned as a new column
+        private$.parallel_added[name] <- name
+      } else {
+        private$.added[name] <- name
+        private$.ptype[[name]] <- bioc_slice(value[[1]], 0L)
+      }
       invisible(needs_unbind)
     },
     .mask = NULL,
@@ -578,7 +605,6 @@ biocmask <- R6::R6Class(
     .group_keys = NULL,
     # type of grouping, "none", "group"
     .grouped = NULL,
-    .ngroups = NULL,
     .environments = NULL,
     # names of `.data`
     .names = NULL,
@@ -586,6 +612,10 @@ biocmask <- R6::R6Class(
     .ptype = NULL,
     # newly added names
     .added = character(),
+    # names of `.data` that are parallel attributes (e.g. rownames), and
+    # those that were rebound
+    .parallel_names = character(),
+    .parallel_added = character(),
     # initial size of environments
     # number of elements of `.data` + 20L
     .env_size = NULL,
@@ -601,3 +631,30 @@ biocmask <- R6::R6Class(
     env_mask_bind = NULL
   )
 )
+
+check_parallel_names <- function(
+  parallel_names,
+  data_names,
+  call = rlang::caller_env()
+) {
+  if (is.null(parallel_names)) {
+    return(character())
+  }
+  if (!is.character(parallel_names) || anyNA(parallel_names)) {
+    cli::cli_abort(
+      "{.arg parallel_names} must be `NULL` or a character vector.",
+      call = call
+    )
+  }
+  missing <- setdiff(parallel_names, data_names)
+  if (length(missing)) {
+    cli::cli_abort(
+      c(
+        "{.arg parallel_names} must name elements of {.arg .data}.",
+        x = "Can't find {.val {missing}}."
+      ),
+      call = call
+    )
+  }
+  unique(parallel_names)
+}

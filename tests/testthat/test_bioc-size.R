@@ -28,3 +28,7 @@ test_that("bioc_size works on S4 vectors", {
     2L
   )
 })
+
+test_that("bioc_size of a matrix is its number of rows", {
+  expect_identical(bioc_size(matrix(1:6, nrow = 3)), 3L)
+})

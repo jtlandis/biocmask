@@ -73,3 +73,8 @@ test_that("bioc_recycle works on S4 vectors", {
     )
   )
 })
+
+test_that("bioc_recycle forwards x_arg for base vectors", {
+  expect_identical(bioc_recycle(1, 3, x_arg = "nm"), c(1, 1, 1))
+  expect_error(bioc_recycle(1:2, 3, x_arg = "nm"), "`nm`")
+})

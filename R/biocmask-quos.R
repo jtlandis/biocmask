@@ -254,28 +254,69 @@ biocmask_enquo <- function(quo, ctx, trans = NULL, ...) {
   new_biocmask_quosure(quosure, ctx = ctx, trans = trans, ...)
 }
 
+#' @title Access the attributes of a biocmask quosure
+#' @name biocmask-quo-accessors
+#' @description
+#' Quosures created by [biocmask_quos()] and friends carry their evaluation
+#' context, an optional transform applied to their result, and a list of
+#' extra data (such as whether they were named). These helpers read and
+#' modify those attributes, so that packages extending biocmask need not
+#' rely on the attribute names themselves.
+#'
+#' * `biocmask_quo_ctx()`: the evaluation context, a character scalar.
+#' * `biocmask_quo_trans()`: the transform function, or `NULL`.
+#' * `biocmask_quo_data()`: a list of extra data. Assigning a list updates the
+#'   named elements; assigning `NULL` removes the data.
+#' * `is_biocmask_quo()`: `TRUE` if `quo` carries a context.
+#' * `biocmask_requo()`: a new quosure of `expr` (captured from the calling
+#'   environment) that inherits the attributes of `quo`.
+#' * `biocmask_quos_ctxs()`: a character vector of the contexts of `quos`.
+#'
+#' @param quo a biocmask quosure
+#' @param quos a list of biocmask quosures
+#' @param value replacement value
+#' @param expr an expression to quote
+#' @return See Description. Replacement forms return the modified quosure.
+#' @examples
+#' q <- biocmask_quo(x + 1, ctx = "default")
+#' biocmask_quo_ctx(q)
+#' biocmask_quo_ctx(q) <- "other"
+#' biocmask_quo_ctx(q)
+#' q2 <- biocmask_requo(q, x * 2)
+#' biocmask_quo_ctx(q2)
+#' @export
 biocmask_quo_ctx <- function(quo) {
   attr(quo, "biocmask:::ctx")
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 `biocmask_quo_ctx<-` <- function(quo, value) {
   attr(quo, "biocmask:::ctx") <- value
   quo
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 biocmask_quo_trans <- function(quo) {
   attr(quo, "biocmask:::transform")
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 `biocmask_quo_trans<-` <- function(quo, value) {
   attr(quo, "biocmask:::transform") <- value
   quo
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 biocmask_quo_data <- function(quo) {
   attr(quo, "biocmask:::data")
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 `biocmask_quo_data<-` <- function(quo, value) {
   if (is.null(value)) {
     attr(quo, "biocmask:::data") <- value
@@ -302,10 +343,14 @@ quos_enforce_named <- function(quos, names) {
   quos
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 is_biocmask_quo <- function(quo) {
   !is.null(attr(quo, "biocmask:::ctx"))
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 biocmask_requo <- function(quo, expr) {
   new_quo <- enquo(expr)
   biocmask_quo_ctx(new_quo) <- biocmask_quo_ctx(quo)
@@ -324,6 +369,8 @@ accepts_cols <- function(...) {
   mask$ctx_mask$eval(expr)
 }
 
+#' @rdname biocmask-quo-accessors
+#' @export
 biocmask_quos_ctxs <- function(quos) {
   vapply(quos, biocmask_quo_ctx, FUN.VALUE = "", USE.NAMES = FALSE)
 }

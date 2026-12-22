@@ -37,3 +37,9 @@ test_that("bioc_slice works on S4 vectors", {
     IRanges::CharacterList(list(letters[14:26]), compress = TRUE)
   )
 })
+
+test_that("bioc_slice keeps matrix dimensions", {
+  m <- matrix(1:6, nrow = 3)
+  expect_identical(bioc_slice(m, 2L), m[2L, , drop = FALSE])
+  expect_identical(dim(bioc_slice(m, 0L)), c(0L, 2L))
+})

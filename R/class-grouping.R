@@ -5,6 +5,7 @@
 # allowed, e.g. plyxp's 2D grouping of assays. Because `layout` is a parallel
 # slot, subsetting an IndexGrouping requires `extractROWS()` support for the
 # layout (lists and DataFrames already have it).
+#' @exportClass IndexGrouping
 setClass(
   "IndexGrouping",
   contains = c("Vector"),
@@ -55,6 +56,20 @@ setAs(
   }
 )
 
+#' @title Group indices with keys
+#' @name IndexGrouping-class
+#' @aliases IndexGrouping IndexGrouping-class IndexGrouping_OR_NULL-class
+#' @description
+#' An `IndexGrouping` describes how a mask's data is split into groups. Its
+#' `layout` slot holds a layout (by default a list of integer vectors, see
+#' ?`biocmask-layout`) and its `mcols()` hold the group keys, one row per
+#' group. `IndexGrouping_OR_NULL` is a class union allowing `NULL` to mark an
+#' ungrouped dimension, e.g. in `expand.grid()`.
+#' @param ... group keys, coerced to the `mcols()` of the result.
+#' @param layout a layout with one element per group.
+#' @return an `IndexGrouping` object
+#' @examples
+#' IndexGrouping(id = 1:2, layout = list(c(1L, 3L), c(2L, 4L)))
 #' @export
 IndexGrouping <- function(..., layout = list()) {
   dots <- Filter(function(x) !is.null(x), list(...))
@@ -190,6 +205,7 @@ dot_names <- function(...) {
 
 # allows `NULL` to mark an ungrouped dimension in `expand.grid()`. S4
 # dispatch on `...` requires every argument to extend the signature class.
+#' @exportClass IndexGrouping_OR_NULL
 setClassUnion("IndexGrouping_OR_NULL", c("IndexGrouping", "NULL"))
 
 expand_grid_index_grouping <- function(

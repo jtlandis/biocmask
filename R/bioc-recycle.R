@@ -21,13 +21,13 @@ bioc_recycle <- S7::new_generic(
 S7::method(
   bioc_recycle,
   signature = class_vec | class_vctrs_vec | class_df
-) <- function(x, size, ...) {
+) <- function(x, size, ..., x_arg = "", call = caller_env()) {
   vctrs::vec_recycle(
     x = x,
     size = size,
     ...,
-    x_arg = "x",
-    call = caller_env()
+    x_arg = x_arg,
+    call = call
   )
 }
 

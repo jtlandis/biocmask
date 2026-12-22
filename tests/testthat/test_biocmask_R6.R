@@ -23,10 +23,16 @@ test_that("can see pronouns", {
     metadata(from_data = .data$condition),
     .ctx = c("default", "metadata")
   )
-  expect_no_error(bm$eval(quo[[1]]))
+  expect_error(bm$eval(quo[[1]]), "could not find function")
 
-  bm$ctx <- "metadata"
-  expect_no_error(bm$eval(quo[[2]]))
+  expect_no_error(
+    biocmask_manager_evaluate(
+      bm,
+      quo,
+      rlang::current_env()
+    )
+  )
+
   res <- bm$results()
   expect_identical(
     res$default$from_meta,

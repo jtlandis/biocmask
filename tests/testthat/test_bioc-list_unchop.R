@@ -111,3 +111,12 @@ test_that("unchop S4 objects", {
     DF
   )
 })
+
+test_that("bioc_unchop combines a list of matrices", {
+  x <- list(matrix(1L), matrix(2L))
+  expect_identical(bioc_unchop(x), vctrs::list_unchop(x))
+})
+
+test_that("bioc_chop of NULL gives one NULL per group", {
+  expect_identical(bioc_chop(NULL, indices = list(1L, 2L)), list(NULL, NULL))
+})
