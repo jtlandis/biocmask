@@ -101,7 +101,7 @@ expand_across <- function(
       expr_ <- quo_get_expr(quo)
       expressions[[k]] <- quo_set_expr(
         quo,
-        expr(ctx(!!expr_, .ctx = !!(setup$ctx)))
+        call2("ctx", expr_, .ctx = setup$ctx, .ns = "biocmask")
       )
     }
   }

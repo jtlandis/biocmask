@@ -25,9 +25,9 @@ the chops of each binding, the per-group active bindings, the caches of
 views between contexts, and the code of view specs. It may first run
 before any evaluation, after evaluation has finished, or from another
 context whose mask is not the one being evaluated. Its top environment
-then has an empty parent, and any function called by name fails with
-"could not find function". This includes R's syntax, which is also called
-by name: \verb{\{}, \code{(}, \code{if}, \code{function}, \verb{<-}, \code{[} and \code{$}.
+then has an empty parent, and any function called by name that the mask
+itself doesn't bind fails with "could not find function". R's syntax is
+also called by name: \verb{\{}, \code{(}, \code{if}, \code{function}, \verb{<-}, \code{[} and \code{$}.
 }
 
 \subsection{biocmask's approach}{
@@ -43,7 +43,43 @@ arguments are data symbols that are found in the mask as usual, e.g.
 Logic needing more than one call lives in an ordinary package function,
 which finds what it needs through normal lexical scoping, and only that
 function is inlined. User code is unaffected: it is only ever evaluated by
-\code{\link[rlang:eval_tidy]{rlang::eval_tidy()}}.
+\code{\link[rlang:eval_tidy]{rlang::eval_tidy()}}. This keeps biocmask's internals independent of the
+top environment, which mask subclasses may replace.
+
+Code written by \emph{developers}, view specs in particular, is easier to read
+and write with plain function names. For that, the top environment binds a
+standard set of functions.
+}
+
+\subsection{The standard top environment}{
+
+\code{\link[=new_bioc_top_env]{new_bioc_top_env()}} binds a fixed set of functions so that code evaluated
+lazily can call them by name. The set is deliberately small:
+\itemize{
+\item \strong{R syntax}: \verb{\{}, \code{(}, \code{if}, \code{for}, \code{while}, \code{repeat}, \code{break},
+\code{next}, \code{function}, \code{return}, assignment (\verb{<-}, \verb{<<-}, \code{=}),
+extraction and replacement (\code{[}, \code{[[}, \code{$}, \code{@} and their \verb{<-} forms),
+\code{~}, and the arithmetic, comparison and logical operators.
+\item \strong{\code{::} and \code{:::}}, so that anything else is available as \code{pkg::fn()},
+e.g. \code{base::length()} or \code{vctrs::vec_rep()}.
+\item \strong{\code{.subset()} and \code{.subset2()}}, to read chops and group information
+without dispatch.
+\item \strong{biocmask's vector API}: \code{\link[=bioc_size]{bioc_size()}}, \code{bioc_size_common()},
+\code{\link[=bioc_slice]{bioc_slice()}}, \code{\link[=bioc_assign]{bioc_assign()}}, \code{bioc_chop()}, \code{\link[=bioc_unchop]{bioc_unchop()}},
+\code{\link[=bioc_c]{bioc_c()}}, \code{\link[=bioc_rep]{bioc_rep()}}, \code{\link[=bioc_rep_each]{bioc_rep_each()}}, \code{\link[=bioc_recycle]{bioc_recycle()}},
+\code{bioc_cast()}, \code{\link[=bioc_ptype]{bioc_ptype()}}, \code{\link[=bioc_ptype2]{bioc_ptype2()}}, \code{bioc_ptype_common()}
+and \code{\link[=bioc_init]{bioc_init()}}. Use these instead of their \verb{vctrs::vec_*()}
+counterparts, as they also support Bioconductor vectors.
+}
+
+These bindings are visible to user code too and are found before any of
+the user's own objects of the same name, functions or not. Hence the set
+only holds names a user is unlikely to bind (syntax, operators, dotted and
+\code{bioc_} prefixed names), and from base R only primitives. Common names such
+as \code{c}, \code{length} or \code{names} would hide a user's variable of that name, and
+closures such as \code{lapply} or \code{match} would hide the S4 generics of
+BiocGenerics. Primitives dispatch S3 and S4 methods internally, so binding
+them changes nothing for user code.
 }
 
 \subsection{Options for developers}{
@@ -52,19 +88,21 @@ Code you add to a mask (view specs, see \code{\link[=new_view_spec]{new_view_spe
 of mask subclasses; lazy group information) faces the same problem. In
 order of preference:
 \enumerate{
-\item \strong{Inline functions.} Build calls with \code{\link[rlang:call2]{rlang::call2()}} (e.g.
+\item \strong{Use the standard set}, calling anything else with \code{pkg::fn()}, e.g.
+\code{mapper = ~ base::match(.x, .row_ind)}.
+\item \strong{Inline functions} that are not exported from a package, such as
+closures. Build calls with \code{\link[rlang:call2]{rlang::call2()}} (e.g.
 \code{call2(my_fn, quote(.x))}) or inject them with \verb{!!}
 (\code{rlang::expr((!!my_fn)(.x))}, \code{rlang::inject(~ (!!my_fn)(.x))}).
-Keep the inlined code to a single call of a function you own, as syntax
-such as \code{if} and \verb{\{} would need inlining too. Only inline \emph{functions},
-never data: an inlined object is kept alive for as long as the code is,
-including by R's byte-code compiler when the code is the body of a
-closure, and it never reflects later changes to the data.
-\item \strong{Provide functions in the top environment} via
-\code{new_bioc_top_env(...)}. Every name it binds is visible to \emph{user} code,
-taking priority over the user's own definitions, and syntax used by
-your code (\verb{\{}, \code{if}, ...) must be bound as well. Prefer names that
-users won't type, such as \code{`mypkg:::helper`}.
+Only inline \emph{functions}, never data: an inlined object is kept alive
+for as long as the code is, including by R's byte-code compiler when
+the code is the body of a closure, and it never reflects later changes
+to the data.
+\item \strong{Provide more functions in the top environment} via
+\code{new_bioc_top_env(...)}. The caveats of the standard set apply: prefer
+names that users won't type, such as \code{`mypkg:::helper`}. Binding a
+common name for convenience, e.g. \code{new_bioc_top_env(c = base::c)}, is
+possible, but hides any user variable named \code{c} during evaluation.
 \item \strong{Give the top environment a non-empty parent}, e.g.
 \code{new_bioc_top_env(parent = baseenv())}. This is not reliable: every
 evaluation replaces the parent with a user's environment, and

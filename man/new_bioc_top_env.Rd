@@ -19,13 +19,29 @@ evaluates outside of user code depends on it, so the default,
 Creates the top environment of a biocmask data mask. While a user
 expression is evaluated, \code{rlang::eval_tidy()} sets the parent of this
 environment to the expression's environment, so user code sees its own
-scope (and anything bound here via \code{...}).
+scope.
+
+The environment binds a standard set of functions (R's syntax, \code{::},
+\code{.subset()}, \code{.subset2()} and biocmask's \verb{bioc_*()} vector API, see
+?\code{biocmask-scoping}), so that code evaluated lazily within the mask can
+use them regardless of the parent.
 
 Bindings added via \code{...} are visible to user code and take priority over
 the user's own definitions of the same name, so choose names that won't
-collide (e.g. prefixed names such as \code{`mypkg:::helper`}).
+collide (e.g. prefixed names such as \code{`mypkg:::helper`}). They replace
+standard bindings of the same name.
+}
+\examples{
+top <- new_bioc_top_env()
+# syntax and the bioc_* API are found even with an empty parent
+eval(quote(if (TRUE) bioc_size(1:3)), top)
+# anything else through `::`
+eval(quote(base::nchar("abc")), top)
+# opt in to more names, knowing they hide users' objects of that name
+top2 <- new_bioc_top_env(c = base::c)
+eval(quote(c(1, 2)), top2)
 }
 \seealso{
 ?\code{biocmask-scoping} on why code evaluated lazily within a mask
-can't rely on this environment to find functions.
+can't rely on this environment's parent to find functions.
 }

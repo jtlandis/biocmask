@@ -16,13 +16,26 @@
 #' @details
 #' View code is evaluated lazily within the masks' environments, possibly
 #' before or after any evaluation of user code, when the top environment of a
-#' mask may have an empty parent. Functions it calls by name may then not be
-#' found, not even `if` or `{`. Inline the functions view code needs, ideally
-#' a single function of your own holding the logic:
+#' mask may have an empty parent. Function names are then found only if the
+#' top environment binds them. The default top environment,
+#' [new_bioc_top_env()], binds R's syntax, `::`, `.subset()`, `.subset2()`
+#' and biocmask's `bioc_*()` vector API, so view code can use these by name
+#' and call anything else as `pkg::fn()`, e.g.
 #'
-#' * in `...`, with `!!`, e.g. `.n = (!!bioc_size)(.indices)`;
-#' * in formulas, with [rlang::inject()], e.g.
-#'   `asis = rlang::inject(~ (!!my_asis)(.x, .is_grouped))`.
+#' ```r
+#' new_view_spec(
+#'   "rows", "assays",
+#'   .row_ind = base::attr(.indices, "biocmask:::row_chop_ind"),
+#'   .ncols = base::lengths(base::attr(.indices, "biocmask:::col_chop_ind")),
+#'   mapper = ~ base::match(.x, .row_ind),
+#'   reshape = ~ bioc_rep(.x, times = .ncols[[.i]])
+#' )
+#' ```
+#'
+#' Functions that are not exported from a package, such as closures, must
+#' be inlined instead: with `!!` in `...` (`.n = (!!my_fn)(.indices)`), and
+#' with [rlang::inject()] in formulas
+#' (`asis = rlang::inject(~ (!!my_asis)(.x, .is_grouped))`).
 #'
 #' Data names (`.x`, `.i`, `.ctx`, `.from`, the names in `...` and the mask's
 #' group information such as `.indices`) are found in the masks as usual. See
@@ -35,7 +48,7 @@ new_view_spec <- function(
   mapper = ~.x,
   # lazy binding of new chops by from groups
   #
-  asis = rlang::inject(~ (!!.subset2)(.x, 1L)),
+  asis = ~ .subset2(.x, 1L),
   reshape = ~.x
 ) {
   structure(
@@ -377,16 +390,49 @@ view_reshape <- function(asis, uniq_indx, n_groups, reshape_fn) {
 #'           new_view_spec(
 #'             "rows", "assays",
 #'             # installs from `from`
-#'             .__from_n_groups__. = length(.indices),
-#'             .row_ind = attr(.indices, "biocmask:::row_chop_ind"),
-#'             .ncols = vapply(attr(.indices, "biocmask:::col_chop_ind"), length, 1L),
-#'             .new_map = match(.row_ind, .row_ind),
+#'             .__from_n_groups__. = base::length(.indices),
+#'             .row_ind = base::attr(.indices, "biocmask:::row_chop_ind"),
+#'             .ncols = base::lengths(base::attr(.indices, "biocmask:::col_chop_ind")),
+#'             .new_map = base::match(.row_ind, .row_ind),
 #'             # required args
 #'             mapper = ~ .new_map[.x],
 #'             # should only expect a single chop in this context
 #'             # default is fine
-#'             asis = rlang::inject(~ (!!.subset2)(.x, 1L)),
-#'             reshape = ~ vec_rep(.x, times = .ncols[.i])
+#'             asis = ~ .subset2(.x, 1L),
+#'             reshape = ~ bioc_rep(.x, times = .ncols[[.i]])
 #'           ))
 #' V$bind_new("length")
 #'
+
+# inline_fns <- function(expr, env = parent.frame()) {
+#   node_force_fn(node = expr, env = env)
+# }
+#
+# node_force_fn <- function(node, env = parent.frame()) {
+#   node <- duplicate(node)
+#   node_walk_force_fn(node, env = env)
+#   node
+# }
+#
+# node_walk_force_fn <- function(node, env = parent.frame()) {
+#   while (!is_null(node)) {
+#     car <- node_car(node)
+#     switch(
+#       typeof(car),
+#       language = {
+#         node_walk_force_fn(car, env)
+#       },
+#       symbol = {
+#         val <- get0(car, envir = env)
+#         if (is.function(val)) {
+#           node_poke_car(node, val)
+#         }
+#       }
+#       # pairlist = {
+#       #   node_walk_force_fn(node_car(node), env)
+#       # },
+#       # symbol = return()
+#     )
+#     node <- node_cdr(node)
+#   }
+# }

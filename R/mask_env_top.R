@@ -77,9 +77,9 @@ peek_avail_mctx <- function() {
 #' views between contexts, and the code of view specs. It may first run
 #' before any evaluation, after evaluation has finished, or from another
 #' context whose mask is not the one being evaluated. Its top environment
-#' then has an empty parent, and any function called by name fails with
-#' "could not find function". This includes R's syntax, which is also called
-#' by name: `{`, `(`, `if`, `function`, `<-`, `[` and `$`.
+#' then has an empty parent, and any function called by name that the mask
+#' itself doesn't bind fails with "could not find function". R's syntax is
+#' also called by name: `{`, `(`, `if`, `function`, `<-`, `[` and `$`.
 #'
 #' ## biocmask's approach
 #'
@@ -95,7 +95,41 @@ peek_avail_mctx <- function() {
 #' Logic needing more than one call lives in an ordinary package function,
 #' which finds what it needs through normal lexical scoping, and only that
 #' function is inlined. User code is unaffected: it is only ever evaluated by
-#' [rlang::eval_tidy()].
+#' [rlang::eval_tidy()]. This keeps biocmask's internals independent of the
+#' top environment, which mask subclasses may replace.
+#'
+#' Code written by *developers*, view specs in particular, is easier to read
+#' and write with plain function names. For that, the top environment binds a
+#' standard set of functions.
+#'
+#' ## The standard top environment
+#'
+#' [new_bioc_top_env()] binds a fixed set of functions so that code evaluated
+#' lazily can call them by name. The set is deliberately small:
+#'
+#' * **R syntax**: `{`, `(`, `if`, `for`, `while`, `repeat`, `break`,
+#'   `next`, `function`, `return`, assignment (`<-`, `<<-`, `=`),
+#'   extraction and replacement (`[`, `[[`, `$`, `@` and their `<-` forms),
+#'   `~`, and the arithmetic, comparison and logical operators.
+#' * **`::` and `:::`**, so that anything else is available as `pkg::fn()`,
+#'   e.g. `base::length()` or `vctrs::vec_rep()`.
+#' * **`.subset()` and `.subset2()`**, to read chops and group information
+#'   without dispatch.
+#' * **biocmask's vector API**: [bioc_size()], `bioc_size_common()`,
+#'   [bioc_slice()], [bioc_assign()], `bioc_chop()`, [bioc_unchop()],
+#'   [bioc_c()], [bioc_rep()], [bioc_rep_each()], [bioc_recycle()],
+#'   `bioc_cast()`, [bioc_ptype()], [bioc_ptype2()], `bioc_ptype_common()`
+#'   and [bioc_init()]. Use these instead of their `vctrs::vec_*()`
+#'   counterparts, as they also support Bioconductor vectors.
+#'
+#' These bindings are visible to user code too and are found before any of
+#' the user's own objects of the same name, functions or not. Hence the set
+#' only holds names a user is unlikely to bind (syntax, operators, dotted and
+#' `bioc_` prefixed names), and from base R only primitives. Common names such
+#' as `c`, `length` or `names` would hide a user's variable of that name, and
+#' closures such as `lapply` or `match` would hide the S4 generics of
+#' BiocGenerics. Primitives dispatch S3 and S4 methods internally, so binding
+#' them changes nothing for user code.
 #'
 #' ## Options for developers
 #'
@@ -103,20 +137,22 @@ peek_avail_mctx <- function() {
 #' of mask subclasses; lazy group information) faces the same problem. In
 #' order of preference:
 #'
-#' 1. **Inline functions.** Build calls with [rlang::call2()] (e.g.
+#' 1. **Use the standard set**, calling anything else with `pkg::fn()`, e.g.
+#'    `mapper = ~ base::match(.x, .row_ind)`.
+#' 2. **Inline functions** that are not exported from a package, such as
+#'    closures. Build calls with [rlang::call2()] (e.g.
 #'    `call2(my_fn, quote(.x))`) or inject them with `!!`
 #'    (`rlang::expr((!!my_fn)(.x))`, `rlang::inject(~ (!!my_fn)(.x))`).
-#'    Keep the inlined code to a single call of a function you own, as syntax
-#'    such as `if` and `{` would need inlining too. Only inline *functions*,
-#'    never data: an inlined object is kept alive for as long as the code is,
-#'    including by R's byte-code compiler when the code is the body of a
-#'    closure, and it never reflects later changes to the data.
-#' 2. **Provide functions in the top environment** via
-#'    `new_bioc_top_env(...)`. Every name it binds is visible to *user* code,
-#'    taking priority over the user's own definitions, and syntax used by
-#'    your code (`{`, `if`, ...) must be bound as well. Prefer names that
-#'    users won't type, such as `` `mypkg:::helper` ``.
-#' 3. **Give the top environment a non-empty parent**, e.g.
+#'    Only inline *functions*, never data: an inlined object is kept alive
+#'    for as long as the code is, including by R's byte-code compiler when
+#'    the code is the body of a closure, and it never reflects later changes
+#'    to the data.
+#' 3. **Provide more functions in the top environment** via
+#'    `new_bioc_top_env(...)`. The caveats of the standard set apply: prefer
+#'    names that users won't type, such as `` `mypkg:::helper` ``. Binding a
+#'    common name for convenience, e.g. `new_bioc_top_env(c = base::c)`, is
+#'    possible, but hides any user variable named `c` during evaluation.
+#' 4. **Give the top environment a non-empty parent**, e.g.
 #'    `new_bioc_top_env(parent = baseenv())`. This is not reliable: every
 #'    evaluation replaces the parent with a user's environment, and
 #'    [biocmask_manager_evaluate()] restores it to its initial value only on
@@ -129,11 +165,17 @@ NULL
 #' Creates the top environment of a biocmask data mask. While a user
 #' expression is evaluated, `rlang::eval_tidy()` sets the parent of this
 #' environment to the expression's environment, so user code sees its own
-#' scope (and anything bound here via `...`).
+#' scope.
+#'
+#' The environment binds a standard set of functions (R's syntax, `::`,
+#' `.subset()`, `.subset2()` and biocmask's `bioc_*()` vector API, see
+#' ?`biocmask-scoping`), so that code evaluated lazily within the mask can
+#' use them regardless of the parent.
 #'
 #' Bindings added via `...` are visible to user code and take priority over
 #' the user's own definitions of the same name, so choose names that won't
-#' collide (e.g. prefixed names such as `` `mypkg:::helper` ``).
+#' collide (e.g. prefixed names such as `` `mypkg:::helper` ``). They replace
+#' standard bindings of the same name.
 #'
 #' @param ... Additional bindings for the top environment.
 #' @param parent The initial parent environment. `rlang::eval_tidy()`
@@ -142,38 +184,58 @@ NULL
 #' evaluates outside of user code depends on it, so the default,
 #' `empty_env()`, is usually what you want.
 #' @seealso ?`biocmask-scoping` on why code evaluated lazily within a mask
-#' can't rely on this environment to find functions.
+#' can't rely on this environment's parent to find functions.
+#' @examples
+#' top <- new_bioc_top_env()
+#' # syntax and the bioc_* API are found even with an empty parent
+#' eval(quote(if (TRUE) bioc_size(1:3)), top)
+#' # anything else through `::`
+#' eval(quote(base::nchar("abc")), top)
+#' # opt in to more names, knowing they hide users' objects of that name
+#' top2 <- new_bioc_top_env(c = base::c)
+#' eval(quote(c(1, 2)), top2)
 #' @export
 new_bioc_top_env <- function(..., parent = empty_env()) {
-  new_environment(
-    data = rlang::list2(
-      # abort = rlang::abort,
-      # vec_chop = bioc_chop,
-      # layout_chop = layout_chop,
-      # # chop_assays_outer = chop_assays_outer,
-      # # enforce_2d_size = enforce_2d_size,
-      # vec_rep = bioc_rep,
-      # vec_rep_each = bioc_rep_each,
-      # vec_c = vec_c,
-      # list_unchop = bioc_unchop,
-      # splice = splice,
-      # # skip = skip,
-      # poke_ctx = poke_ctx,
-      # poke_ctx_local = poke_ctx_local,
-      # peek_ctx = peek_ctx,
-      # .subset = .subset,
-      # .subset2 = .subset2,
-      # `[` = `[`,
-      # `[[` = `[[`,
-      # `[<-` = `[<-`,
-      # `[[<-` = `[[<-`,
-      # `{` = `{`,
-      # `(` = `(`,
-      # list = list,
-      # .current_group_id = 0L,
-      # .mask_manager = NULL,
-      ...
-    ),
-    parent = parent
+  env <- new_environment(bioc_top_env_defaults(), parent = parent)
+  env_bind(env, ...)
+  env
+}
+
+# Primitives only: an identical binding of a primitive changes nothing for
+# user code, while closures (e.g. `lapply`, `match`) would hide the S4
+# generics of BiocGenerics. Names users bind themselves (`c`, `length`) are
+# left out as they would hide the user's variables.
+bioc_top_env_base <- c(
+  # syntax
+  "{", "(", "if", "for", "while", "repeat", "break", "next",
+  "function", "return", "<-", "<<-", "=", "~",
+  "[", "[[", "$", "@", "[<-", "[[<-", "$<-", "@<-",
+  "::", ":::", ".subset", ".subset2",
+  # operators
+  ":", "+", "-", "*", "/", "^", "%%", "%/%",
+  "==", "!=", "<", ">", "<=", ">=",
+  "!", "&", "&&", "|", "||"
+)
+
+bioc_top_env_defaults <- function() {
+  c(
+    mget(bioc_top_env_base, envir = baseenv()),
+    list(
+      bioc_size = bioc_size,
+      bioc_size_common = bioc_size_common,
+      bioc_slice = bioc_slice,
+      bioc_assign = bioc_assign,
+      bioc_chop = bioc_chop,
+      bioc_unchop = bioc_unchop,
+      bioc_c = bioc_c,
+      bioc_rep = bioc_rep,
+      bioc_rep_each = bioc_rep_each,
+      bioc_recycle = bioc_recycle,
+      bioc_cast = bioc_cast,
+      bioc_ptype = bioc_ptype,
+      bioc_ptype2 = bioc_ptype2,
+      bioc_ptype_common = bioc_ptype_common,
+      bioc_init = bioc_init
+    )
   )
 }

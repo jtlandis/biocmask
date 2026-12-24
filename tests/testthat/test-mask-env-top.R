@@ -20,3 +20,27 @@ test_that("a context can be read before it is first evaluated", {
   expect_no_error(biocmask_manager_evaluate(bm, quos))
   expect_identical(bm$results()$default$from_meta, 42)
 })
+
+test_that("`...` replaces standard bindings", {
+  e <- new_bioc_top_env(bioc_size = identity)
+  expect_identical(e$bioc_size, identity)
+})
+
+test_that("syntax and the bioc_* API work with an empty parent", {
+  e <- new_bioc_top_env()
+  expr <- quote({
+    f <- function(x) if (bioc_size(x) > 2L) x[[1L]] else base::length(x)
+    bioc_c(f(1:3), f(1:2), .subset2(base::list(4L), 1L))
+  })
+  expect_identical(eval(expr, e), c(1L, 2L, 4L))
+})
+
+test_that("the standard set only binds primitives from base", {
+  e <- new_bioc_top_env()
+  base_fns <- intersect(names(e), ls(baseenv(), all.names = TRUE))
+  is_prim <- vapply(base_fns, \(n) is.primitive(e[[n]]), NA)
+  expect_true(all(is_prim), info = paste(base_fns[!is_prim], collapse = ", "))
+  # common names that users bind themselves, and closures masked by
+  # BiocGenerics, are not bound
+  expect_false(any(c("c", "length", "names", "lapply", "match") %in% names(e)))
+})

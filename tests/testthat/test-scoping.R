@@ -99,3 +99,17 @@ test_that("view code calling functions by name fails outside evaluation", {
     'could not find function "only_here"'
   )
 })
+
+test_that("view code can use the standard top environment by name", {
+  bm <- spec_mask(
+    new_view_spec(
+      "metadata",
+      "default",
+      .two = base::as.numeric(2L),
+      mapper = ~1L,
+      reshape = ~ if (bioc_size(.x) > 0L) .x * .two else .x
+    )
+  )
+  # read outside of any evaluation, when the top has an empty parent
+  expect_identical(bm$views[["metadata"]]$reshape_access$value, 84)
+})

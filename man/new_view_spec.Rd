@@ -9,7 +9,7 @@ new_view_spec(
   from,
   ...,
   mapper = ~.x,
-  asis = rlang::inject(~(!!.subset2)(.x, 1L)),
+  asis = ~.subset2(.x, 1L),
   reshape = ~.x
 )
 }
@@ -40,14 +40,25 @@ Specifying views
 \details{
 View code is evaluated lazily within the masks' environments, possibly
 before or after any evaluation of user code, when the top environment of a
-mask may have an empty parent. Functions it calls by name may then not be
-found, not even \code{if} or \verb{\{}. Inline the functions view code needs, ideally
-a single function of your own holding the logic:
-\itemize{
-\item in \code{...}, with \verb{!!}, e.g. \code{.n = (!!bioc_size)(.indices)};
-\item in formulas, with \code{\link[rlang:inject]{rlang::inject()}}, e.g.
-\code{asis = rlang::inject(~ (!!my_asis)(.x, .is_grouped))}.
-}
+mask may have an empty parent. Function names are then found only if the
+top environment binds them. The default top environment,
+\code{\link[=new_bioc_top_env]{new_bioc_top_env()}}, binds R's syntax, \code{::}, \code{.subset()}, \code{.subset2()}
+and biocmask's \verb{bioc_*()} vector API, so view code can use these by name
+and call anything else as \code{pkg::fn()}, e.g.
+
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{new_view_spec(
+  "rows", "assays",
+  .row_ind = base::attr(.indices, "biocmask:::row_chop_ind"),
+  .ncols = base::lengths(base::attr(.indices, "biocmask:::col_chop_ind")),
+  mapper = ~ base::match(.x, .row_ind),
+  reshape = ~ bioc_rep(.x, times = .ncols[[.i]])
+)
+}\if{html}{\out{</div>}}
+
+Functions that are not exported from a package, such as closures, must
+be inlined instead: with \verb{!!} in \code{...} (\code{.n = (!!my_fn)(.indices)}), and
+with \code{\link[rlang:inject]{rlang::inject()}} in formulas
+(\code{asis = rlang::inject(~ (!!my_asis)(.x, .is_grouped))}).
 
 Data names (\code{.x}, \code{.i}, \code{.ctx}, \code{.from}, the names in \code{...} and the mask's
 group information such as \code{.indices}) are found in the masks as usual. See
