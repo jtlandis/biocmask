@@ -171,21 +171,13 @@ biocmask_manager_evaluate <- function(
     get_biocmask_quo_ctx,
     env = env
   )
-  old_parents <- set_mm_topenv_parent(mask_manager, list(env))
+  # `eval_tidy()` re-parents a mask's top environment to the environment of
+  # each quosure it evaluates and never restores it. Restore the parents on
+  # exit so masks don't keep the caller's environments alive. Code biocmask
+  # evaluates lazily never depends on these parents, as it inlines the
+  # functions it calls (see ?`biocmask-scoping`).
+  old_parents <- get_mm_topenv_parents(mask_manager)
   on.exit(set_mm_topenv_parent(mask_manager, old_parents), add = TRUE)
-  # avail_ctxs <- names(mask_manager$masks)
-  # # quickly "initialzies" the top env of each mask
-  # quo <- biocmask_quo(
-  #   {
-  #     NULL
-  #   },
-  #   ""
-  # )
-  # for (ctx in avail_ctxs) {
-  #   biocmask_quo_ctx(quo) <- ctx
-  #   mask <- mask_manager$masks[[ctx]]
-  #   mask$eval(quo, env = env)
-  # }
   unbound <- list()
   try_fetch(
     {
@@ -231,6 +223,10 @@ biocmask_manager_evaluate <- function(
 
 priv_impl <- function(r6, field) {
   .subset2(.subset2(.subset2(r6, ".__enclos_env__"), "private"), field)
+}
+
+get_mm_topenv_parents <- function(mm) {
+  lapply(mm$masks, \(mask) parent.env(priv_impl(mask, ".top_env")))
 }
 
 set_mm_topenv_parent <- function(mm, parents) {

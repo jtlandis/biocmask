@@ -4,24 +4,28 @@
 \alias{new_bioc_top_env}
 \title{Create a new top-level environment for data masking.}
 \usage{
-new_bioc_top_env(..., parent = topenv())
+new_bioc_top_env(..., parent = empty_env())
 }
 \arguments{
-\item{...}{Additional arguments to pass to \code{new_environment()}.}
+\item{...}{Additional bindings for the top environment.}
 
-\item{parent}{The initial parent environment. Note that
-\code{rlang::eval_tidy()} re-parents the top of a data mask to the environment
-of the quosure being evaluated and does \emph{not} restore it afterwards, so
-\code{parent} only applies until the mask is first evaluated. It matters when a
-mask's bindings are accessed before that, e.g. a view or pronoun reading
-a context that has not been evaluated yet: closures built in the mask
-environments then resolve base functions (even \code{::}) through \code{parent}.
-The default, the biocmask namespace, keeps those lookups working without
-capturing a calling frame. Pass your own namespace if the bindings you
-add via \code{...} need your package's internals.}
+\item{parent}{The initial parent environment. \code{rlang::eval_tidy()}
+replaces it on every evaluation and does not restore it, and
+\code{\link[=biocmask_manager_evaluate]{biocmask_manager_evaluate()}} restores it on exit. Nothing biocmask
+evaluates outside of user code depends on it, so the default,
+\code{empty_env()}, is usually what you want.}
 }
 \description{
-Creates a new environment that inherits from the specified parent
-environment. This environment is automatically installed with various
-\verb{bioc_*} functions that may be useful for the user.
+Creates the top environment of a biocmask data mask. While a user
+expression is evaluated, \code{rlang::eval_tidy()} sets the parent of this
+environment to the expression's environment, so user code sees its own
+scope (and anything bound here via \code{...}).
+
+Bindings added via \code{...} are visible to user code and take priority over
+the user's own definitions of the same name, so choose names that won't
+collide (e.g. prefixed names such as \code{`mypkg:::helper`}).
+}
+\seealso{
+?\code{biocmask-scoping} on why code evaluated lazily within a mask
+can't rely on this environment to find functions.
 }

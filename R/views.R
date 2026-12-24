@@ -13,6 +13,20 @@
 #' Only symbols found within the `ctx`'s mask will be evaluated, thus the
 #' developer is responsible for how dynamic these bindings are.
 #' @param reshape an expression on how to change `asis` to fit the `from` context
+#' @details
+#' View code is evaluated lazily within the masks' environments, possibly
+#' before or after any evaluation of user code, when the top environment of a
+#' mask may have an empty parent. Functions it calls by name may then not be
+#' found, not even `if` or `{`. Inline the functions view code needs, ideally
+#' a single function of your own holding the logic:
+#'
+#' * in `...`, with `!!`, e.g. `.n = (!!bioc_size)(.indices)`;
+#' * in formulas, with [rlang::inject()], e.g.
+#'   `asis = rlang::inject(~ (!!my_asis)(.x, .is_grouped))`.
+#'
+#' Data names (`.x`, `.i`, `.ctx`, `.from`, the names in `...` and the mask's
+#' group information such as `.indices`) are found in the masks as usual. See
+#' ?`biocmask-scoping` for the motivation and the alternatives.
 #' @export
 new_view_spec <- function(
   ctx,
@@ -21,7 +35,7 @@ new_view_spec <- function(
   mapper = ~.x,
   # lazy binding of new chops by from groups
   #
-  asis = ~ .subset2(.x, 1L),
+  asis = rlang::inject(~ (!!.subset2)(.x, 1L)),
   reshape = ~.x
 ) {
   structure(
@@ -61,7 +75,6 @@ print.view_spec <- function(x) {
 # )
 
 link_view <- function(bm, .view) {
-  # browser()
   masks <- bm$masks
   # envs of target mask
   view_envs <- masks[[.view$ctx]]$environments
@@ -73,12 +86,6 @@ link_view <- function(bm, .view) {
   env_view <- env(ctx_chops)
   # env_from is a branch from where we are at the top level
   env_from <- env(from_envs@env_mask_bind)
-  # setup map function
-  # env_from$.map_fn <- new_function(
-  #   pairlist2(.x = ),
-  #   f_rhs(.view$mapper),
-  #   env = env_from
-  # )
   # provide access to the view context group info
   env_bind(
     env_from,
@@ -99,56 +106,45 @@ link_view <- function(bm, .view) {
     env = env_view
   )
 
-  # if ...cache_map is ever triggered
-  # the .map_fn will evaluate for ALL groups, unbinding .map_fn
-  # and saving the results into the env_view.
-  # this will be triggered by .mapper active binding in env_view.
+  # Everything below is forced lazily, possibly outside of any evaluation, so
+  # each binding is a single call to an inlined function whose arguments are
+  # data symbols (see ?`biocmask-scoping`).
+  #
+  # `.__cache_map__.` evaluates `.map_fn` for every group of `from`.
   # NEED TO RETHINK THIS BLOCK!!!
   #   attemting to make unique indices may be too complicated for
   #   our usecase. consider removing "uniqueness" and just create
   #   "easier" to reason about indicies lists.
+  from_n_groups <- call2(`[[`, quote(.from), "biocmask:::ctx:::n_groups")
+  from_group_id <- call2(`[[`, quote(.from), "biocmask:::ctx:::group_id")
   env_bind_lazy(
     env_view,
     .__cache_map__. = !!new_quosure(
-      expr({
-        .res <- lapply(
-          seq_len(.from[["biocmask:::ctx:::n_groups"]]),
-          .map_fn
-        )
-        # ideally this releases the environment made from `from`  ctx
-        rlang::env_unbind(
-          rlang::env_parent(n = 2),
-          ".map_fn"
-        )
-        .res
-      }),
+      call2(view_cache_map, from_n_groups, quote(.map_fn)),
       env_view
     ),
+    # if from context will always map to a small set of indices, this
+    # ensures we don't store a very redundant list
     .__uniq_indx__. = !!new_quosure(
-      expr({
-        # if from context will always map to a small set
-        # of indices, this ensures we don't store a very
-        # redundant list
-        match(.__cache_map__., .__uniq_map__.)
-      }),
+      call2(match, quote(.__cache_map__.), quote(.__uniq_map__.)),
       env_view
     ),
+    # cache the upper size of the list
     .__n_uniq__. = !!new_quosure(
-      # cache the upper size of the list
-      expr(max(.__uniq_indx__.)),
+      call2(max, quote(.__uniq_indx__.)),
       env_view
     ),
+    # smaller list, the range of `.__uniq_map__.`
     .__uniq_map__. = !!new_quosure(
-      # smaller list, the range of `.__uniq_map__.`
-      expr(unique(.__cache_map__.)),
+      call2(unique, quote(.__cache_map__.)),
       env_view
     ),
-    .__from_n_groups__. = !!new_quosure(expr(bioc_size(.indices)), env_from),
+    .__from_n_groups__. = !!new_quosure(
+      call2(bioc_size, quote(.indices)),
+      env_from
+    ),
     .__rev_map__. = !!new_quosure(
-      expr(vctrs::list_unchop(
-        base::as.list(base::seq_len(.__n_uniq__.)),
-        indices = .__cache_map__.
-      )),
+      call2(view_rev_map, quote(.__n_uniq__.), quote(.__cache_map__.)),
       env_view
     )
   )
@@ -173,71 +169,70 @@ link_view <- function(bm, .view) {
       # to translate to the new view context we map
       # `biocmask:::ctx:::group_id` -> .__uniq_indx__.
       # .__uniq_indx__. -> .__uniq_map__.
-      expr(.subset2(.__uniq_indx__., .from[["biocmask:::ctx:::group_id"]])),
+      call2(.subset2, quote(.__uniq_indx__.), from_group_id),
       env_view
     )
   )
 
-  chops_view <- env(env_view)
-  # new call per new binding in the target context ("view")
-  # caches the subsets of whatever binding of "name_sym"
-  #
-  # Technically a chop of chops...
-  new_chops_lazy_bind <- add_bind(
-    .expr = quote(lapply(.__uniq_map__., \(.x) .subset(!!name_sym, .x))),
-    .env_expr = env_view,
-    .env_bind = chops_view,
-    type = "lazy"
-  )
+  # the spec's `asis` and `reshape` expressions become functions, enclosed
+  # where the (former) lambdas were evaluated
   asis_view <- new.env(parent = env_view)
-  asis_lazy_bind <- add_bind(
-    .expr = substitute(
-      lapply(!!name_sym, \(.x) .y),
-      list(.y = rlang::f_rhs(.view$asis))
-    ),
-    .env_expr = chops_view,
-    .env_bind = asis_view,
-    type = "lazy"
+  chops_view <- env(env_view)
+  asis_fn <- new_function(
+    pairlist2(.x = ),
+    f_rhs(.view$asis),
+    env = chops_view
+  )
+  reshape_fn <- new_function(
+    pairlist2(.x = , .i = ),
+    f_rhs(.view$reshape),
+    env = asis_view
+  )
+
+  # new binding per name in the target context ("view")
+  # caches the subsets of whatever binding of `name`.
+  # Technically a chop of chops...
+  new_chops_lazy_bind <- lazy_binder(
+    bind_env = chops_view,
+    eval_env = env_view,
+    make_call = \(name) call2(view_chops, name, quote(.__uniq_map__.))
+  )
+  asis_lazy_bind <- lazy_binder(
+    bind_env = asis_view,
+    eval_env = chops_view,
+    make_call = \(name) call2(lapply, name, asis_fn)
   )
   asis_access_view <- new.env(parent = env_view)
   # only called ONCE per new symbol. ensures the
   # below lazy bind is accessed
-  asis_access_bind <- add_bind(
-    .expr = quote(.subset2(!!name_sym, .mapper)),
-    .env_expr = asis_view,
-    .env_bind = asis_access_view,
-    type = "active"
+  asis_access_bind <- active_binder(
+    bind_env = asis_access_view,
+    fn_env = asis_view,
+    make_body = \(name) call2(.subset2, name, quote(.mapper))
   )
 
   reshape_view <- new.env(parent = asis_access_view)
-  reshape_lazy_bind <- add_bind(
-    # reshape should be same length as `biocmask:::ctx:::n_group`
-    .expr = substitute(
-      {
-        # stopifnot(length(!!name_sym)!=.__from_n_groups__.)
-        base::mapply(
-          FUN = \(.x, .i) .y,
-          .x = (!!name_sym)[.__uniq_indx__.],
-          .i = seq_len(.from[["biocmask:::ctx:::n_groups"]]),
-          SIMPLIFY = FALSE
-        )
-      },
-      list(.y = rlang::f_rhs(.view$reshape))
-    ),
-    # we don't use the asis_access_view because that
-    # will return the exact value for the current group
-    # this expression evaluates for all groups at once to
-    # cache.
-    .env_expr = asis_view,
-    .env_bind = reshape_view,
-    type = "lazy"
+  # reshape should be same length as `biocmask:::ctx:::n_group`. We don't use
+  # the asis_access_view because that will return the exact value for the
+  # current group; this expression evaluates for all groups at once to cache.
+  reshape_lazy_bind <- lazy_binder(
+    bind_env = reshape_view,
+    eval_env = asis_view,
+    make_call = \(name) {
+      call2(
+        view_reshape,
+        name,
+        quote(.__uniq_indx__.),
+        from_n_groups,
+        reshape_fn
+      )
+    }
   )
   reshape_access_view <- new.env(parent = reshape_view)
-  reshape_access_bind <- add_bind(
-    .expr = quote(.subset2(!!name_sym, .from[["biocmask:::ctx:::group_id"]])),
-    .env_expr = reshape_view,
-    .env_bind = reshape_access_view,
-    type = "active"
+  reshape_access_bind <- active_binder(
+    bind_env = reshape_access_view,
+    fn_env = reshape_view,
+    make_body = \(name) call2(.subset2, name, from_group_id)
   )
 
   out <- new_environment(
@@ -315,6 +310,67 @@ print.View <- function(x) {
   cat("View - `", attr(x, "ctx"), "` from `", attr(x, "from"), "`\n", sep = "")
 }
 
+# Binders -----------------------------------------------------------------
+#
+# A view reacts to each name bound in its context through binder functions:
+# `function(name)` binding `name` in `bind_env`. `make_call` / `make_body`
+# receive `name` as a symbol and must return a call whose functions are
+# inlined (see ?`biocmask-scoping`).
+
+# lazily bind `name` to `make_call(name)` evaluated in `eval_env`
+lazy_binder <- function(bind_env, eval_env, make_call) {
+  force(bind_env)
+  force(eval_env)
+  force(make_call)
+  function(name) {
+    quo <- new_quosure(make_call(sym(name)), eval_env)
+    env_bind_lazy(bind_env, !!name := !!quo)
+  }
+}
+
+# actively bind `name` to a function with body `make_body(name)`, enclosed
+# by `fn_env`
+active_binder <- function(bind_env, fn_env, make_body) {
+  force(bind_env)
+  force(fn_env)
+  force(make_body)
+  function(name) {
+    fn <- new_function(pairlist(), make_body(sym(name)), env = fn_env)
+    env_bind_active(bind_env, !!name := fn)
+  }
+}
+
+# View helpers ------------------------------------------------------------
+#
+# The logic of each lazy view binding. Called as inlined function objects
+# with data symbols as arguments, so they run however the masks' top
+# environments are parented.
+
+# the `ctx` chop index (or indices) of each `from` group
+view_cache_map <- function(n_groups, map_fn) {
+  lapply(seq_len(n_groups), map_fn)
+}
+
+# for each unique mapping, the matching chops of a `ctx` binding
+view_chops <- function(chop, uniq_map) {
+  lapply(uniq_map, \(.x) .subset(chop, .x))
+}
+
+# the inverse of the cache map: which unique mapping each `from` group uses
+view_rev_map <- function(n_uniq, cache_map) {
+  vctrs::list_unchop(as.list(seq_len(n_uniq)), indices = cache_map)
+}
+
+# reshape the `asis` chops of a binding to the `from` groups
+view_reshape <- function(asis, uniq_indx, n_groups, reshape_fn) {
+  mapply(
+    FUN = reshape_fn,
+    .x = asis[uniq_indx],
+    .i = seq_len(n_groups),
+    SIMPLIFY = FALSE
+  )
+}
+
 # example of viewing "rows" from the "assays" context
 #' bm <- biocmask:::new_biocmask_manager(group_by(se_simple, rows(direction)))
 #' V <- link_view(bm,
@@ -329,7 +385,7 @@ print.View <- function(x) {
 #'             mapper = ~ .new_map[.x],
 #'             # should only expect a single chop in this context
 #'             # default is fine
-#'             asis = ~ .subset2(.x, 1L),
+#'             asis = rlang::inject(~ (!!.subset2)(.x, 1L)),
 #'             reshape = ~ vec_rep(.x, times = .ncols[.i])
 #'           ))
 #' V$bind_new("length")

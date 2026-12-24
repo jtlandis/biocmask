@@ -137,7 +137,8 @@ to this mask. Mainly used to inform other masks of new values
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{.fun}}{a function created from \code{add_bind()}}
+      \item{\code{.fun}}{a function of a single argument, \code{name}, called with the
+name of each new binding (e.g. a view's \verb{$bind})}
     }
     \if{html}{\out{</div>}}
   }

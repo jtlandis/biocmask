@@ -23,7 +23,9 @@ test_that("can see pronouns", {
     metadata(from_data = .data$condition),
     .ctx = c("default", "metadata")
   )
-  expect_error(bm$eval(quo[[1]]), "could not find function")
+  # reading another context does not depend on the parent of its mask's top
+  # environment, so this works outside of `biocmask_manager_evaluate()` too
+  expect_no_error(bm$eval(quo[[1]]))
 
   expect_no_error(
     biocmask_manager_evaluate(

@@ -3,24 +3,31 @@ I <- S4Vectors::I
 
 dummy_list <- list(tag = "hello world", value = 42)
 
+# view code is evaluated lazily and may run when the masks' top environments
+# have an empty parent, so it inlines the functions it calls, keeping the logic
+# in a single function (see ?`biocmask-scoping`)
+asis_df_from_meta <- function(x, is_grouped, ctx) {
+  if (is_grouped) {
+    bioc_unchop(x, indices = ctx[[".indices"]])
+  } else {
+    .subset2(x, 1L)
+  }
+}
+
 link_view_specs <- function(bm) {
   view_df_from_meta <- new_view_spec(
     "default",
     "metadata",
-    n_groups = .ctx[["biocmask:::ctx:::n_groups"]],
-    is_grouped = .ctx[[".is_grouped"]],
-    .mapper = ~n_groups,
-    asis = ~ if (is_grouped) {
-      bioc_unchop(.x, indices = .ctx[[".indices"]])
-    } else {
-      .subset2(.x, 1L)
-    }
+    n_groups = (!!`[[`)(.ctx, "biocmask:::ctx:::n_groups"),
+    is_grouped = (!!`[[`)(.ctx, ".is_grouped"),
+    mapper = ~n_groups,
+    asis = rlang::inject(~ (!!asis_df_from_meta)(.x, is_grouped, .ctx))
   )
 
   view_meta_from_df <- new_view_spec(
     "metadata",
     "default",
-    .mapper = ~1L, # all groups of df map to same chop
+    mapper = ~1L, # all groups of df map to same chop
   )
 
   bm$link_ctx(view_df_from_meta, "data")

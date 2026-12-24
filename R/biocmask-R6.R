@@ -19,101 +19,6 @@
   invisible(obj)
 }
 
-#' @title New Mask Binding Function
-#' @description
-#' Utility function to make new bindings on the fly.
-#' @param .expr an expression that will be evaluated and bound in `.env_expr`.
-#' It is recommened to use `base::quote()` so that `.expr` can contain diffusion
-#' operators such as `!!`
-#' @param .env_expr the environment that `.expr` is evaluated in, such as a quosure
-#' @param .env_bind where the expression will be bound
-#' @param type the type of binding function to implement, "standard",
-#'  "lazy", or "active"
-#' @return a function taking a single argument `name` and performs a binding
-#' determined by `type`.
-#' @keywords internal
-#' @examples
-#'
-#' # example code
-#'
-#' env <- new_environment(
-#'   list(
-#'     .iris = iris,
-#'     .nrow = 10
-#'   ),
-#'   baseenv()
-#' )
-#' binding_func <- add_bind(
-#'   .expr = quote(lapply(seq_len(.nrow),
-#'     function(i, x) x[i],
-#'     x = .iris[[!!name]]
-#'   )),
-#'   .expr_env = env,
-#'   type = "lazy"
-#' )
-#' binding_func("Sepal.Width")
-#' env$Sepal.Width
-#' @noRd
-add_bind <- function(
-  .expr,
-  .env_expr,
-  .env_bind = .env_expr,
-  type = c("standard", "lazy", "active")
-) {
-  # type <- match.arg(type, c("standard", "lazy", "active"))
-  name_unquo <- quote(!!name)
-  quosure_unquo <- quote(!!quosure)
-  # removed inlining of .env_expr and .env_bind due to https://github.com/r-lib/coro/issues/36
-  # Note, if the user's expression (.expr) inlines data, then this **can** cause a
-  # memory leak if the output function gets JIT compiled
-  fn <- switch(
-    type,
-    standard = new_function(
-      args = alist(name = ),
-      body = expr({
-        name_sym <- as.name(name)
-        this <- base::sys.function()
-        expr_env <- attr(this, "biocmask:::expr_env")
-        quosure <- new_quosure(expr(!!.expr), env = expr_env)
-        binding_env <- attr(this, "biocmask:::binding_env")
-        result <- rlang::eval_tidy(quosure)
-        env_bind(binding_env, !!name_unquo := result)
-      })
-    ),
-    lazy = new_function(
-      args = alist(name = ),
-      body = expr({
-        name_sym <- as.name(name)
-        this <- base::sys.function()
-        expr_env <- attr(this, "biocmask:::expr_env")
-        quosure <- new_quosure(expr(!!.expr), env = expr_env)
-        binding_env <- attr(this, "biocmask:::binding_env")
-        env_bind_lazy(binding_env, !!name_unquo := !!quosure_unquo)
-      })
-    ),
-    active = new_function(
-      args = alist(name = ),
-      body = expr({
-        name_sym <- as.name(name)
-        this <- base::sys.function()
-        expr_env <- attr(this, "biocmask:::expr_env")
-        actv_fun <- new_function(
-          pairlist(),
-          inject(quote(!!.expr)),
-          env = expr_env
-        )
-        # active_fun <- eval_tidy(quosure, data = as_data_mask(base::baseenv()))
-        binding_env <- attr(this, "biocmask:::binding_env")
-        env_bind_active(binding_env, !!name_unquo := actv_fun)
-      })
-    ),
-    stop(sprintf("unsupported `type` argument: %s", type))
-  )
-  attr(fn, "biocmask:::expr_env") <- .env_expr
-  attr(fn, "biocmask:::binding_env") <- .env_bind
-  fn
-}
-
 ## due to challenges in passing BiocCheck, no longer documenting non-exported
 ## objects
 
@@ -227,7 +132,8 @@ biocmask <- R6::R6Class(
     #' appends a callback function that is executed after a value is bound
     #' to this mask. Mainly used to inform other masks of new values
     #'
-    #' @param .fun a function created from `add_bind()`
+    #' @param .fun a function of a single argument, `name`, called with the
+    #' name of each new binding (e.g. a view's `$bind`)
     on_bind = function(.fun) {
       private$.on_bind <- append(private$.on_bind, .fun)
       invisible(self)
@@ -438,10 +344,11 @@ biocmask <- R6::R6Class(
         env,
         `biocmask:::ctx:::n` = rlang::new_function(
           pairlist(),
-          quote(.subset2(
-            `biocmask:::group:::size`,
-            `biocmask:::ctx:::group_id`
-          )),
+          call2(
+            .subset2,
+            quote(`biocmask:::group:::size`),
+            quote(`biocmask:::ctx:::group_id`)
+          ),
           env
         )
       )
@@ -452,7 +359,7 @@ biocmask <- R6::R6Class(
       )
       env$cur_group_id <- new_function(
         pairlist(),
-        quote(rlang::duplicate(`biocmask:::ctx:::group_id`)),
+        call2(rlang::duplicate, quote(`biocmask:::ctx:::group_id`)),
         env
       )
       private$env_current_group_info <- env
@@ -501,7 +408,7 @@ biocmask <- R6::R6Class(
             name <- sym(name)
             new_function(
               args = pairlist(),
-              body = expr(.subset2(!!name, `biocmask:::ctx:::group_id`)),
+              body = active_chop_body(name),
               env = env
             )
           },
@@ -527,23 +434,21 @@ biocmask <- R6::R6Class(
       private$.indices <- indices
       fun <- private$get_chop_fun()
       test_output <- fun(quote(test))
-      stopifnot(is_expression(test_output))
-      # environment(fun) <- private$env_data_lazy
+      # `is.language()` rather than `is_expression()`: calls hold inlined
+      # function objects
+      stopifnot(is.language(test_output))
       private$chop_data <- fun
       invisible(self)
     },
-    # extending function
+    # extending function: returns a function of a symbol `name` returning
+    # the call that chops `name`. Chops are forced lazily, possibly outside of
+    # any evaluation, so the call must inline its functions (see
+    # ?`biocmask-scoping`).
     get_chop_fun = function() {
       if (is.null(private$.indices)) {
-        function(name) {
-          # name <- enexpr(name)
-          expr(list(!!name))
-        }
+        function(name) call2(list, name)
       } else {
-        function(name) {
-          # name <- enexpr(name)
-          expr(layout_chop(.indices, !!name))
-        }
+        function(name) call2(layout_chop, quote(.indices), name)
       }
     },
     # layout used for ungrouped masks (see ?`biocmask-layout`). Subclasses
@@ -574,7 +479,7 @@ biocmask <- R6::R6Class(
       name_sym <- sym(name)
       fun <- new_function(
         args = pairlist(),
-        body = expr(.subset2(!!name_sym, `biocmask:::ctx:::group_id`)),
+        body = active_chop_body(name_sym),
         env = private$env_data_chop
       )
       env_bind_active(
@@ -657,4 +562,11 @@ check_parallel_names <- function(
     )
   }
   unique(parallel_names)
+}
+
+# body of the per-group active binding of `name`: the chop of the current
+# group. `.subset2` is inlined so the binding works however the mask's top
+# environment is parented (see ?`biocmask-scoping`).
+active_chop_body <- function(name) {
+  call2(.subset2, name, quote(`biocmask:::ctx:::group_id`))
 }
